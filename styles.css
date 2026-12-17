@@ -10,7 +10,10 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 .ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
   stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.2em; }
-html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--text); }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; color: var(--text); }
+/* html = tab-bar color, body = page color: if iOS leaves space below the layout viewport, it matches the tab bar. */
+html { background: #0f1115; }
+body { background: var(--bg); }
 /* App shell: the page never scrolls; #app is the only scroller and the tab bar is a flex row below it,
    so the tab bar can't move with iOS rubber-band scrolling. */
 body {
@@ -112,7 +115,7 @@ h1 { font-size: 28px; margin: 0; letter-spacing: -.02em; }
 .legend .ic { color: var(--c); width: 15px; height: 15px; }
 
 /* tabs */
-#tabs { flex: none; display: flex; background: rgba(15,17,21,.96); border-top: 1px solid var(--line);
+#tabs { flex: none; display: flex; background: #0f1115; border-top: 1px solid var(--line);
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #tabs[hidden] { display: none; }
 #tabs button { flex: 1; height: var(--tabs); font-size: 11px; font-weight: 600; color: var(--muted);
