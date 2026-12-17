@@ -1,7 +1,7 @@
-// App-shell cache, stale-while-revalidate: opens instantly/offline, picks up
-// new deploys on the next launch. Supabase API calls are never cached here
+// App-shell cache, network-first with a 2.5 s fallback to cache: fresh deploys
+// show on the next launch, and it still opens offline. Supabase API calls are never cached here
 // (the app keeps the last loaded plan in localStorage).
-const CACHE = 'shell-v1';
+const CACHE = 'shell-v2';
 const SHELL = [
   './', './index.html', './app.js', './api.js', './config.js', './styles.css',
   './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png',
@@ -25,9 +25,13 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(key, { ignoreSearch: true });
     const network = fetch(key, { cache: 'no-cache' })
-      .then((r) => { if (r.ok) cache.put(key, r.clone()); return r; })
-      .catch(() => cached);
-    if (cached) { e.waitUntil(network); return cached; }
-    return network;
+      .then((r) => { if (r.ok) cache.put(key, r.clone()); return r; });
+    e.waitUntil(network.catch(() => {}));
+    const fallback = () => cached ?? Response.error();
+    // Network first (fresh deploys), cache if offline or slower than 2.5 s.
+    return Promise.race([
+      network.catch(fallback),
+      new Promise((res) => setTimeout(() => res(cached ?? network.catch(fallback)), 2500)),
+    ]);
   })());
 });

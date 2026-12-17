@@ -33,7 +33,7 @@ The app is about 600 lines across four files. Without a build step there's nothi
 
 ## Deploy
 GitHub Pages: **Settings → Pages → Deploy from a branch → `main` / root**. Every push to `main` deploys.
-The service worker serves the cached app first and fetches updates in the background, so a new deploy shows up on the second launch.
+The service worker is network-first with a 2.5 s fallback to its cache, so a deploy shows on the next launch and the app still opens offline.
 If you add or rename a file the app loads, add it to `SHELL` in `sw.js` and bump `CACHE`.
 
 ## Local dev

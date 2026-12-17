@@ -62,16 +62,16 @@ function toast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
 }
 
-function ago(ts) {
-  const s = Math.round((Date.now() - ts) / 1000);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
+// Absolute time of last sync: "3:05 PM" today, else "Dec 16".
+function stamp(ts) {
+  const d = new Date(ts);
+  return iso(d) === today()
+    ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 // ---------------------------------------------------------------- sync
-async function sync() {
+async function sync(manual = false) {
   if (syncing || !isSignedIn()) return;
   syncing = true; syncError = null; render();
   try {
@@ -81,9 +81,11 @@ async function sync() {
     ]);
     data = { workouts, settings: settings[0] ?? null, syncedAt: Date.now() };
     localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    if (manual) toast('Up to date');
   } catch (e) {
     if (e instanceof SignedOut) { data = null; localStorage.removeItem(CACHE_KEY); }
     else syncError = navigator.onLine ? 'Sync failed' : 'Offline';
+    if (manual && syncError) toast(syncError);
   } finally {
     syncing = false; render();
   }
@@ -119,9 +121,9 @@ function header(title) {
       : n === 0 ? `Race day: ${esc(s.race_name)}` : `${esc(s.race_name)} done`;
     countdown = `<div class="countdown">${label}<span>${fmt(s.race_date, { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>`;
   }
-  const status = syncing ? 'Syncing…'
-    : syncError ? `${syncError}${data?.syncedAt ? ` · ${ago(data.syncedAt)}` : ''}`
-    : data?.syncedAt ? `Synced ${ago(data.syncedAt)}` : '';
+  const status = syncing ? 'Updating…'
+    : syncError ? `↻ ${syncError}${data?.syncedAt ? ` · ${stamp(data.syncedAt)}` : ''}`
+    : data?.syncedAt ? `↻ Updated ${stamp(data.syncedAt)}` : '↻ Refresh';
   return `<header class="top">
     <div class="row"><h1>${title}</h1><button class="sync ${syncError ? 'warn' : ''}" data-act="sync">${status}</button></div>
     ${countdown}</header>`;
@@ -169,7 +171,15 @@ function dayView() {
   const body = items.length
     ? items.map(card).join('') + (items.length > 1 && total ? `<p class="muted center">Total ${dur(total)}</p>` : '')
     : `<div class="empty">Nothing planned.</div>`;
-  return header(title) + nav(label, addDays(focus, -1), addDays(focus, 1), back) + `<section class="cards">${body}</section>`;
+  let next = '';
+  if (isToday) {
+    const tmr = addDays(t, 1);
+    const tItems = byDate().get(tmr) ?? [];
+    next = `<button class="day next" data-act="day" data-d="${tmr}">
+      <div class="dl"><span>Tmrw</span><b>${parse(tmr).getDate()}</b></div>
+      <div class="dc">${tItems.length ? tItems.map(chip).join('') : '<span class="muted">Nothing planned</span>'}</div></button>`;
+  }
+  return header(title) + nav(label, addDays(focus, -1), addDays(focus, 1), back) + `<section class="cards">${body}${next}</section>`;
 }
 
 function chip(w) {
@@ -271,7 +281,7 @@ $app.addEventListener('click', async (e) => {
   switch (b.dataset.act) {
     case 'go': focus = b.dataset.to; render(); break;
     case 'day': view = 'day'; focus = b.dataset.d; render(); window.scrollTo(0, 0); break;
-    case 'sync': sync(); break;
+    case 'sync': sync(true); break;
     case 'status': {
       const w = data.workouts.find((x) => x.id === id);
       patchWorkout(id, { status: w.status === b.dataset.v ? 'planned' : b.dataset.v });
@@ -312,7 +322,30 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   if (lastDay !== today()) { if (view === 'day' && focus === lastDay) focus = today(); lastDay = today(); }
   render();
-  if (!data?.syncedAt || Date.now() - data.syncedAt > 60_000) sync();
+  sync();
+});
+
+// Pull to refresh (iOS standalone PWAs have none built in).
+const PTR_TRIGGER = 70;
+const $ptr = Object.assign(document.createElement('div'), { id: 'ptr' });
+document.body.prepend($ptr);
+let ptrY = null, ptrDist = 0;
+window.addEventListener('touchstart', (e) => {
+  ptrY = window.scrollY <= 0 && isSignedIn() && !syncing ? e.touches[0].clientY : null;
+  ptrDist = 0;
+}, { passive: true });
+window.addEventListener('touchmove', (e) => {
+  if (ptrY === null) return;
+  ptrDist = Math.max(0, e.touches[0].clientY - ptrY);
+  const p = Math.min(ptrDist / PTR_TRIGGER, 1);
+  $ptr.textContent = p >= 1 ? '↻ Release to refresh' : '↓ Pull to refresh';
+  $ptr.style.opacity = p;
+  $ptr.style.transform = `translate(-50%, ${Math.min(ptrDist, PTR_TRIGGER) * 0.6}px)`;
+}, { passive: true });
+window.addEventListener('touchend', () => {
+  if (ptrY !== null && ptrDist >= PTR_TRIGGER) sync(true);
+  ptrY = null; ptrDist = 0;
+  $ptr.style.opacity = 0; $ptr.style.transform = 'translate(-50%, 0)';
 });
 window.addEventListener('online', () => { render(); sync(); });
 window.addEventListener('offline', () => { syncError = 'Offline'; render(); });

@@ -116,6 +116,10 @@ h1 { font-size: 28px; margin: 0; letter-spacing: -.02em; }
 .login button { padding: 12px; border-radius: 10px; background: var(--accent); color: #031426; font-weight: 700; }
 .err { color: #ff8fb0; font-size: 14px; min-height: 1.2em; margin: 0; }
 
+.day.next { margin-top: 4px; opacity: .85; }
+#ptr { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 6px); transform: translate(-50%, 0); z-index: 10;
+  background: var(--panel2); color: var(--muted); padding: 6px 12px; border-radius: 99px; font-size: 13px;
+  opacity: 0; pointer-events: none; transition: opacity .15s; }
 #toast { position: fixed; left: 50%; bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 12px); transform: translate(-50%, 20px);
   background: var(--panel2); padding: 8px 14px; border-radius: 99px; font-size: 14px; opacity: 0; transition: .2s; pointer-events: none; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
