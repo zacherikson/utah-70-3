@@ -24,6 +24,13 @@ The app is about 600 lines across four files. Without a build step there's nothi
 7. Optional MCP access, scoped to the project:
    `claude mcp add --transport http supabase "https://mcp.supabase.com/mcp?project_ref=<ref>"`
 
+## Editing the plan from claude.ai (phone)
+1. claude.ai → **Settings → Connectors** → add **Supabase** and authorize the org that owns this project.
+2. claude.ai → **Settings → Profile → personal preferences**: add a short block saying that the training plan lives in
+   Supabase project `<ref>`, table `public.workouts` (not the device calendar), with the reason rule and
+   a link to [CLAUDE.md](CLAUDE.md). Preferences apply to every new chat, including ones opened from the lock-screen button.
+3. Test: "add an easy 40 min run tomorrow to my training plan", then reopen the app.
+
 ## Deploy
 GitHub Pages: **Settings → Pages → Deploy from a branch → `main` / root**. Every push to `main` deploys.
 The service worker serves the cached app first and fetches updates in the background, so a new deploy shows up on the second launch.
