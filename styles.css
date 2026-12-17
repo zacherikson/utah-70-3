@@ -8,13 +8,18 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; background: var(--bg); color: var(--text); }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--text); }
+/* App shell: the page never scrolls; #app is the only scroller and the tab bar is a flex row below it,
+   so the tab bar can't move with iOS rubber-band scrolling. */
 body {
+  position: fixed; inset: 0; display: flex; flex-direction: column;
   font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(var(--tabs) + env(safe-area-inset-bottom)) env(safe-area-inset-left);
   -webkit-text-size-adjust: 100%;
 }
-main { max-width: 640px; margin: 0 auto; padding: 0 14px 24px; }
+#app { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+.wrap { max-width: 640px; margin: 0 auto; padding: 0 14px 24px; }
+.pane { will-change: transform; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 button:disabled { opacity: .4; }
 .muted { color: var(--muted); }
@@ -101,9 +106,8 @@ h1 { font-size: 28px; margin: 0; letter-spacing: -.02em; }
 .legend span { display: flex; align-items: center; gap: 5px; }
 
 /* tabs */
-#tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: rgba(15,17,21,.92);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom); }
+#tabs { flex: none; display: flex; background: rgba(15,17,21,.96); border-top: 1px solid var(--line);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #tabs[hidden] { display: none; }
 #tabs button { flex: 1; height: var(--tabs); font-size: 14px; font-weight: 600; color: var(--muted); }
 #tabs button.on { color: var(--accent); }

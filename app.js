@@ -179,7 +179,7 @@ function dayView() {
       <div class="dl"><span>Tmrw</span><b>${parse(tmr).getDate()}</b></div>
       <div class="dc">${tItems.length ? tItems.map(chip).join('') : '<span class="muted">Nothing planned</span>'}</div></button>`;
   }
-  return header(title) + nav(label, addDays(focus, -1), addDays(focus, 1), back) + `<section class="cards">${body}${next}</section>`;
+  return header(title) + `<div class="pane">${nav(label, addDays(focus, -1), addDays(focus, 1), back)}<section class="cards">${body}${next}</section></div>`;
 }
 
 function chip(w) {
@@ -208,9 +208,9 @@ function weekView() {
   }
   const label = `${fmt(mon, { month: 'short', day: 'numeric' })} – ${fmt(addDays(mon, 6), { month: 'short', day: 'numeric' })}`;
   const back = mon === mondayOf(t) ? '' : `<button class="link" data-act="go" data-to="${t}">This week</button>`;
-  return header('Week') + nav(label, addDays(mon, -7), addDays(mon, 7), back)
+  return header('Week') + '<div class="pane">' + nav(label, addDays(mon, -7), addDays(mon, 7), back)
     + `<div class="summary"><span>Planned <b>${hours(planned)}</b></span><span>Done <b>${hours(done)}</b></span><span>Hard <b>${hard}</b></span></div>`
-    + `<section class="week">${rows.join('')}</section>`;
+    + `<section class="week">${rows.join('')}</section></div>`;
 }
 
 function monthView() {
@@ -234,9 +234,9 @@ function monthView() {
     }
   } while (parse(d).getMonth() === month);
   const back = f === addMonths(t, 0) ? '' : `<button class="link" data-act="go" data-to="${t}">This month</button>`;
-  return header('Month') + nav(fmt(f, { month: 'long', year: 'numeric' }), addMonths(f, -1), addMonths(f, 1), back)
+  return header('Month') + '<div class="pane">' + nav(fmt(f, { month: 'long', year: 'numeric' }), addMonths(f, -1), addMonths(f, 1), back)
     + `<div class="grid head">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span>${x}</span>`).join('')}</div>`
-    + `<section class="grid">${cells.join('')}</section>`
+    + `<section class="grid">${cells.join('')}</section></div>`
     + `<div class="legend">${Object.entries(SPORTS).map(([k, [i, n]]) => `<span><i class="s-${k}"></i>${n}</span>`).join('')}</div>`
     + `<div class="center"><button class="link" data-act="signout">Sign out</button></div>`;
 }
@@ -256,12 +256,12 @@ function render() {
   const signedIn = isSignedIn();
   $tabs.hidden = !signedIn;
   if (!signedIn) {
-    if (!document.getElementById('login')) $app.innerHTML = loginView();
+    if (!document.getElementById('login')) $app.innerHTML = `<div class="wrap">${loginView()}</div>`;
     return;
   }
   // Preserve unsaved note text across re-renders.
   const drafts = new Map([...$app.querySelectorAll('.card[data-id] textarea')].map((t) => [t.closest('.card').dataset.id, t.value]));
-  $app.innerHTML = view === 'week' ? weekView() : view === 'month' ? monthView() : dayView();
+  $app.innerHTML = `<div class="wrap">${view === 'week' ? weekView() : view === 'month' ? monthView() : dayView()}</div>`;
   for (const [id, v] of drafts) { const t = $app.querySelector(`.card[data-id="${id}"] textarea`); if (t) t.value = v; }
   for (const b of $tabs.querySelectorAll('button')) b.classList.toggle('on', b.dataset.view === view);
 }
@@ -271,7 +271,7 @@ $tabs.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-view]');
   if (!b) return;
   view = b.dataset.view; focus = today();
-  render(); window.scrollTo(0, 0);
+  render(); $app.scrollTo(0, 0);
 });
 
 $app.addEventListener('click', async (e) => {
@@ -280,7 +280,7 @@ $app.addEventListener('click', async (e) => {
   const id = Number(b.closest('.card')?.dataset.id);
   switch (b.dataset.act) {
     case 'go': focus = b.dataset.to; render(); break;
-    case 'day': view = 'day'; focus = b.dataset.d; render(); window.scrollTo(0, 0); break;
+    case 'day': view = 'day'; focus = b.dataset.d; render(); $app.scrollTo(0, 0); break;
     case 'sync': sync(true); break;
     case 'status': {
       const w = data.workouts.find((x) => x.id === id);
@@ -325,28 +325,73 @@ document.addEventListener('visibilitychange', () => {
   sync();
 });
 
-// Pull to refresh (iOS standalone PWAs have none built in).
-const PTR_TRIGGER = 70;
+// Touch gestures: horizontal swipe = previous/next day, week or month;
+// pull down at the top = refresh (iOS standalone PWAs have neither built in).
+const PTR_TRIGGER = 70, SWIPE_TRIGGER = 60;
 const $ptr = Object.assign(document.createElement('div'), { id: 'ptr' });
 document.body.prepend($ptr);
-let ptrY = null, ptrDist = 0;
-window.addEventListener('touchstart', (e) => {
-  ptrY = window.scrollY <= 0 && isSignedIn() && !syncing ? e.touches[0].clientY : null;
-  ptrDist = 0;
+let g = null; // { x, y, t, mode: null | 'h' | 'v', dx, dy, atTop }
+
+function step(dir) {
+  if (view === 'week') focus = addDays(mondayOf(focus), 7 * dir);
+  else if (view === 'month') focus = addMonths(focus, dir);
+  else focus = addDays(focus, dir);
+}
+
+function slide(dir) {
+  const pane = $app.querySelector('.pane');
+  pane.style.transition = 'transform .16s ease-in';
+  pane.style.transform = `translateX(${-dir * 100}%)`;
+  setTimeout(() => {
+    step(dir); render(); $app.scrollTo(0, 0);
+    const next = $app.querySelector('.pane');
+    next.style.transform = `translateX(${dir * 100}%)`;
+    next.getBoundingClientRect(); // force layout so the slide-in animates
+    next.style.transition = 'transform .18s ease-out';
+    next.style.transform = '';
+  }, 160);
+}
+
+$app.addEventListener('touchstart', (e) => {
+  if (!isSignedIn() || e.touches.length > 1 || e.target.closest('textarea, input')) { g = null; return; }
+  const t = e.touches[0];
+  g = { x: t.clientX, y: t.clientY, t: Date.now(), mode: null, dx: 0, dy: 0, atTop: $app.scrollTop <= 0 && !syncing };
 }, { passive: true });
-window.addEventListener('touchmove', (e) => {
-  if (ptrY === null) return;
-  ptrDist = Math.max(0, e.touches[0].clientY - ptrY);
-  const p = Math.min(ptrDist / PTR_TRIGGER, 1);
-  $ptr.textContent = p >= 1 ? '↻ Release to refresh' : '↓ Pull to refresh';
-  $ptr.style.opacity = p;
-  $ptr.style.transform = `translate(-50%, ${Math.min(ptrDist, PTR_TRIGGER) * 0.6}px)`;
-}, { passive: true });
-window.addEventListener('touchend', () => {
-  if (ptrY !== null && ptrDist >= PTR_TRIGGER) sync(true);
-  ptrY = null; ptrDist = 0;
+
+$app.addEventListener('touchmove', (e) => {
+  if (!g) return;
+  const t = e.touches[0];
+  g.dx = t.clientX - g.x; g.dy = t.clientY - g.y;
+  if (!g.mode && Math.hypot(g.dx, g.dy) > 10) g.mode = Math.abs(g.dx) > Math.abs(g.dy) ? 'h' : 'v';
+  if (g.mode === 'h') {
+    e.preventDefault(); // keep the page from scrolling while swiping sideways
+    const pane = $app.querySelector('.pane');
+    if (pane) { pane.style.transition = 'none'; pane.style.transform = `translateX(${g.dx}px)`; }
+  } else if (g.mode === 'v' && g.atTop && g.dy > 0) {
+    const p = Math.min(g.dy / PTR_TRIGGER, 1);
+    $ptr.textContent = p >= 1 ? 'Release to refresh' : 'Pull to refresh';
+    $ptr.style.opacity = p;
+    $ptr.style.transform = `translate(-50%, ${Math.min(g.dy, PTR_TRIGGER) * 0.6}px)`;
+  }
+}, { passive: false });
+
+function endGesture() {
+  if (!g) return;
+  const { mode, dx, dy, atTop, t } = g;
+  g = null;
   $ptr.style.opacity = 0; $ptr.style.transform = 'translate(-50%, 0)';
-});
+  if (mode === 'h') {
+    const fast = Math.abs(dx) > 30 && Date.now() - t < 250;
+    if (Math.abs(dx) > SWIPE_TRIGGER || fast) return slide(dx < 0 ? 1 : -1);
+    const pane = $app.querySelector('.pane');
+    if (pane) { pane.style.transition = 'transform .18s ease-out'; pane.style.transform = ''; }
+  } else if (mode === 'v' && atTop && dy >= PTR_TRIGGER) {
+    sync(true);
+  }
+}
+$app.addEventListener('touchend', endGesture);
+$app.addEventListener('touchcancel', endGesture);
+
 window.addEventListener('online', () => { render(); sync(); });
 window.addEventListener('offline', () => { syncError = 'Offline'; render(); });
 
