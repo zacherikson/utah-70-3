@@ -426,6 +426,15 @@ function diagTap() {
   alert(Object.entries(rows).map(([k, v]) => `${k}: ${v}`).join('\n'));
 }
 
+// iOS standalone bug: layout viewport shorter than the screen (see styles.css).
+function checkViewport() {
+  const portrait = innerHeight > innerWidth;
+  const screenH = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+  document.documentElement.classList.toggle('short-vp', navigator.standalone === true && screenH - innerHeight > 20);
+}
+checkViewport();
+addEventListener('resize', checkViewport);
+
 // Tab bar icons.
 for (const b of $tabs.querySelectorAll('button')) b.insertAdjacentHTML('afterbegin', ICONS[{ day: 'today', week: 'week', month: 'month' }[b.dataset.view]]);
 

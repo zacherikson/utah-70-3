@@ -145,10 +145,10 @@ h1 { font-size: 28px; margin: 0; letter-spacing: -.02em; }
 .card .meta > span:first-child { display: flex; align-items: center; gap: 6px; }
 .actions button { display: flex; align-items: center; justify-content: center; gap: 6px; }
 
-/* Installed app on iOS 26: the page is drawn from the top of the screen, but the layout viewport is
-   short by the status bar height (measured: inner 812 vs screen/100lvh 874), which left a gap below
-   the tab bar. Size the shell to the large viewport instead. */
+/* Installed app on iOS 26: the layout viewport is short by the status bar height (measured 812 vs a
+   874 screen) and nothing below it is painted, so the shell stays inside it. The unpainted strip already
+   covers the home indicator, so the tab bar drops its bottom safe-area padding (class set in app.js). */
 @media (display-mode: standalone) {
-  body { bottom: auto; height: 100lvh; }
   .top { padding-top: 18px; } /* clear iOS's soft blur just below the status bar */
 }
+.short-vp #tabs { padding-bottom: 0; }
