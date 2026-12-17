@@ -22,7 +22,9 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 #app { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+/* Keep the scroller below the status bar so nothing scrolls under it. */
+body { padding-top: env(safe-area-inset-top); }
 .wrap { max-width: 640px; margin: 0 auto; padding: 0 14px 24px; }
 .pane { will-change: transform; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
@@ -142,3 +144,11 @@ h1 { font-size: 28px; margin: 0; letter-spacing: -.02em; }
 .card .meta .ic { color: var(--c); width: 18px; height: 18px; }
 .card .meta > span:first-child { display: flex; align-items: center; gap: 6px; }
 .actions button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+
+/* Installed app on iOS 26: the page is drawn from the top of the screen, but the layout viewport is
+   short by the status bar height (measured: inner 812 vs screen/100lvh 874), which left a gap below
+   the tab bar. Size the shell to the large viewport instead. */
+@media (display-mode: standalone) {
+  body { bottom: auto; height: 100lvh; }
+  .top { padding-top: 18px; } /* clear iOS's soft blur just below the status bar */
+}
