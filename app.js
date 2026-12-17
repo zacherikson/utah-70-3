@@ -1,4 +1,5 @@
 import { isSignedIn, signIn, signOut, rest, SignedOut } from './api.js';
+import { ICONS } from './icons.js';
 
 // ---------------------------------------------------------------- dates (phone-local)
 const pad = (n) => String(n).padStart(2, '0');
@@ -17,9 +18,9 @@ const fmt = (s, o) => parse(s).toLocaleDateString(undefined, o);
 // ---------------------------------------------------------------- state
 const CACHE_KEY = 'tc.data';
 const SPORTS = {
-  swim: ['🏊', 'Swim'], bike: ['🚴', 'Bike'], run: ['🏃', 'Run'], strength: ['🏋️', 'Strength'],
-  brick: ['🧱', 'Brick'], rest: ['😴', 'Rest'], race: ['🏁', 'Race'],
+  swim: 'Swim', bike: 'Bike', run: 'Run', strength: 'Strength', brick: 'Brick', rest: 'Rest', race: 'Race',
 };
+const icon = (sport) => ICONS[sport] ?? '';
 let data = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); // { workouts, settings, syncedAt }
 let view = 'day';
 let focus = today();
@@ -122,8 +123,8 @@ function header(title) {
     countdown = `<div class="countdown">${label}<span>${fmt(s.race_date, { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>`;
   }
   const status = syncing ? 'Updating…'
-    : syncError ? `↻ ${syncError}${data?.syncedAt ? ` · ${stamp(data.syncedAt)}` : ''}`
-    : data?.syncedAt ? `↻ Updated ${stamp(data.syncedAt)}` : '↻ Refresh';
+    : syncError ? `${ICONS.refresh} ${syncError}${data?.syncedAt ? ` · ${stamp(data.syncedAt)}` : ''}`
+    : data?.syncedAt ? `${ICONS.refresh} Updated ${stamp(data.syncedAt)}` : `${ICONS.refresh} Refresh`;
   return `<header class="top">
     <div class="row"><h1>${title}</h1><button class="sync ${syncError ? 'warn' : ''}" data-act="sync">${status}</button></div>
     ${countdown}</header>`;
@@ -137,22 +138,22 @@ function nav(label, prev, next, extra = '') {
 }
 
 function card(w) {
-  const [icon, name] = SPORTS[w.sport] ?? ['•', w.sport];
+  const name = SPORTS[w.sport] ?? w.sport;
   const editable = navigator.onLine;
   if (w.sport === 'rest') {
-    return `<article class="card rest"><div class="meta"><span>${icon} ${esc(w.title || 'Rest day')}</span></div>
+    return `<article class="card rest"><div class="meta"><span>${icon('rest')} ${esc(w.title || 'Rest day')}</span></div>
       ${w.details ? `<div class="details">${md(w.details)}</div>` : ''}</article>`;
   }
   return `<article class="card s-${w.sport} st-${w.status}" data-id="${w.id}">
-    <div class="meta"><span>${icon} ${name}</span>
+    <div class="meta"><span>${icon(w.sport)} ${name}</span>
       ${w.intensity ? `<span class="badge i-${w.intensity}">${w.intensity}</span>` : ''}
       <span class="dur">${dur(w.duration_min)}</span></div>
     <h2>${esc(w.title)}</h2>
     ${w.targets ? `<div class="targets">${md(w.targets)}</div>` : ''}
     ${w.details ? `<div class="details">${md(w.details)}</div>` : ''}
     <div class="actions">
-      <button data-act="status" data-v="done" class="${w.status === 'done' ? 'on done' : ''}" ${editable ? '' : 'disabled'}>✓ Done</button>
-      <button data-act="status" data-v="skipped" class="${w.status === 'skipped' ? 'on skipped' : ''}" ${editable ? '' : 'disabled'}>Skip</button>
+      <button data-act="status" data-v="done" class="${w.status === 'done' ? 'on done' : ''}" ${editable ? '' : 'disabled'}>${ICONS.done} Done</button>
+      <button data-act="status" data-v="skipped" class="${w.status === 'skipped' ? 'on skipped' : ''}" ${editable ? '' : 'disabled'}>${ICONS.skip} Skip</button>
     </div>
     <details class="notes" ${w.athlete_notes ? 'open' : ''}><summary>Notes</summary>
       <textarea rows="3" placeholder="How did it go?" ${editable ? '' : 'disabled'}>${esc(w.athlete_notes)}</textarea>
@@ -183,9 +184,8 @@ function dayView() {
 }
 
 function chip(w) {
-  const [icon] = SPORTS[w.sport] ?? ['•'];
-  return `<div class="chip s-${w.sport} st-${w.status}"><span>${icon}</span><span class="t">${esc(w.title)}</span>
-    <span class="d">${w.sport === 'rest' ? '' : dur(w.duration_min)}</span>${w.status === 'done' ? '<span class="ok">✓</span>' : w.status === 'skipped' ? '<span class="sk">✕</span>' : ''}</div>`;
+    return `<div class="chip s-${w.sport} st-${w.status}">${icon(w.sport)}<span class="t">${esc(w.title)}</span>
+    <span class="d">${w.sport === 'rest' ? '' : dur(w.duration_min)}</span>${w.status === 'done' ? `<span class="ok">${ICONS.done}</span>` : w.status === 'skipped' ? `<span class="sk">${ICONS.skip}</span>` : ''}</div>`;
 }
 
 function weekView() {
@@ -237,7 +237,7 @@ function monthView() {
   return header('Month') + '<div class="pane">' + nav(fmt(f, { month: 'long', year: 'numeric' }), addMonths(f, -1), addMonths(f, 1), back)
     + `<div class="grid head">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span>${x}</span>`).join('')}</div>`
     + `<section class="grid">${cells.join('')}</section></div>`
-    + `<div class="legend">${Object.entries(SPORTS).map(([k, [i, n]]) => `<span><i class="s-${k}"></i>${n}</span>`).join('')}</div>`
+    + `<div class="legend">${Object.entries(SPORTS).map(([k, n]) => `<span class="s-${k}">${icon(k)}${n}</span>`).join('')}</div>`
     + `<div class="center"><button class="link" data-act="signout">Sign out</button></div>`;
 }
 
@@ -394,6 +394,9 @@ $app.addEventListener('touchcancel', endGesture);
 
 window.addEventListener('online', () => { render(); sync(); });
 window.addEventListener('offline', () => { syncError = 'Offline'; render(); });
+
+// Tab bar icons.
+for (const b of $tabs.querySelectorAll('button')) b.insertAdjacentHTML('afterbegin', ICONS[{ day: 'today', week: 'week', month: 'month' }[b.dataset.view]]);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 

@@ -8,6 +8,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+.ic { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.2em; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--text); }
 /* App shell: the page never scrolls; #app is the only scroller and the tab bar is a flex row below it,
    so the tab bar can't move with iOS rubber-band scrolling. */
@@ -30,7 +32,8 @@ button:disabled { opacity: .4; }
 .top { padding-top: 10px; }
 .top .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 h1 { font-size: 28px; margin: 0; letter-spacing: -.02em; }
-.sync { font-size: 12px; color: var(--muted); padding: 6px 0 6px 10px; }
+.sync { font-size: 12px; color: var(--muted); padding: 6px 0 6px 10px; display: flex; align-items: center; gap: 4px; }
+.sync .ic { width: 14px; height: 14px; }
 .sync.warn { color: var(--warn); }
 .countdown { display: flex; justify-content: space-between; align-items: baseline; margin: 8px 0 4px;
   padding: 8px 12px; background: var(--panel); border-radius: 10px; font-size: 14px; }
@@ -86,7 +89,9 @@ h1 { font-size: 28px; margin: 0; letter-spacing: -.02em; }
 .chip { display: flex; align-items: center; gap: 6px; font-size: 14px; border-left: 3px solid var(--c); padding-left: 8px; }
 .chip .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip .d { color: var(--muted); font-size: 13px; flex: none; }
-.chip .ok { color: var(--ok); } .chip .sk { color: var(--muted); }
+.chip > .ic { color: var(--c); width: 18px; height: 18px; }
+.chip .ok, .chip .sk { display: flex; } .chip .ok { color: var(--ok); } .chip .sk { color: var(--muted); }
+.chip .ok .ic, .chip .sk .ic { width: 15px; height: 15px; }
 .chip.st-skipped .t { text-decoration: line-through; color: var(--muted); }
 
 /* month */
@@ -98,18 +103,21 @@ h1 { font-size: 28px; margin: 0; letter-spacing: -.02em; }
 .cell .n { font-size: 13px; font-weight: 600; }
 .cell .h { font-size: 10px; color: var(--muted); margin-top: auto; }
 .dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
-.dots i, .legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; }
 .dots i.st-planned { opacity: .55; }
 .dots i.st-done { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--ok); }
 .dots i.st-skipped { opacity: .2; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; font-size: 12px; color: var(--muted); margin: 14px 0; }
-.legend span { display: flex; align-items: center; gap: 5px; }
+.legend span { display: flex; align-items: center; gap: 4px; }
+.legend .ic { color: var(--c); width: 15px; height: 15px; }
 
 /* tabs */
 #tabs { flex: none; display: flex; background: rgba(15,17,21,.96); border-top: 1px solid var(--line);
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #tabs[hidden] { display: none; }
-#tabs button { flex: 1; height: var(--tabs); font-size: 14px; font-weight: 600; color: var(--muted); }
+#tabs button { flex: 1; height: var(--tabs); font-size: 11px; font-weight: 600; color: var(--muted);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+#tabs .ic { width: 24px; height: 24px; }
 #tabs button.on { color: var(--accent); }
 
 /* login */
@@ -127,3 +135,7 @@ h1 { font-size: 28px; margin: 0; letter-spacing: -.02em; }
 #toast { position: fixed; left: 50%; bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 12px); transform: translate(-50%, 20px);
   background: var(--panel2); padding: 8px 14px; border-radius: 99px; font-size: 14px; opacity: 0; transition: .2s; pointer-events: none; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.card .meta .ic { color: var(--c); width: 18px; height: 18px; }
+.card .meta > span:first-child { display: flex; align-items: center; gap: 6px; }
+.actions button { display: flex; align-items: center; justify-content: center; gap: 6px; }
