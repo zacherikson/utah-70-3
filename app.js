@@ -126,7 +126,7 @@ function header(title) {
     : syncError ? `${ICONS.refresh} ${syncError}${data?.syncedAt ? ` · ${stamp(data.syncedAt)}` : ''}`
     : data?.syncedAt ? `${ICONS.refresh} Updated ${stamp(data.syncedAt)}` : `${ICONS.refresh} Refresh`;
   return `<header class="top">
-    <div class="row"><h1>${title}</h1><button class="sync ${syncError ? 'warn' : ''}" data-act="sync">${status}</button></div>
+    <div class="row"><h1 data-act="diag">${title}</h1><button class="sync ${syncError ? 'warn' : ''}" data-act="sync">${status}</button></div>
     ${countdown}</header>`;
 }
 
@@ -282,6 +282,7 @@ $app.addEventListener('click', async (e) => {
     case 'go': focus = b.dataset.to; render(); break;
     case 'day': view = 'day'; focus = b.dataset.d; render(); $app.scrollTo(0, 0); break;
     case 'sync': sync(true); break;
+    case 'diag': diagTap(); break;
     case 'status': {
       const w = data.workouts.find((x) => x.id === id);
       patchWorkout(id, { status: w.status === b.dataset.v ? 'planned' : b.dataset.v });
@@ -394,6 +395,36 @@ $app.addEventListener('touchcancel', endGesture);
 
 window.addEventListener('online', () => { render(); sync(); });
 window.addEventListener('offline', () => { syncError = 'Offline'; render(); });
+
+// Hidden viewport diagnostics: tap the page title 5 times.
+let diagTaps = [];
+function diagTap() {
+  const now = Date.now();
+  diagTaps = [...diagTaps.filter((t) => now - t < 2000), now];
+  if (diagTaps.length < 5) return;
+  diagTaps = [];
+  const probe = (css) => {
+    const el = Object.assign(document.createElement('div'), { style: `position:fixed;left:0;top:0;width:1px;visibility:hidden;${css}` });
+    document.body.append(el);
+    const r = el.getBoundingClientRect();
+    el.remove();
+    return Math.round(r.height * 10) / 10;
+  };
+  const safe = (side) => probe(`height:env(safe-area-inset-${side})`);
+  const rect = (el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.top)}→${Math.round(r.bottom)}`; };
+  const rows = {
+    standalone: `${navigator.standalone} / ${matchMedia('(display-mode: standalone)').matches}`,
+    screen: `${screen.width}×${screen.height} @${devicePixelRatio}x`,
+    inner: `${innerWidth}×${innerHeight}`,
+    clientH: document.documentElement.clientHeight,
+    visualVP: visualViewport ? `${Math.round(visualViewport.height)} (top ${Math.round(visualViewport.offsetTop)})` : 'n/a',
+    '100vh / dvh / lvh / svh': [probe('height:100vh'), probe('height:100dvh'), probe('height:100lvh'), probe('height:100svh')].join(' / '),
+    'safe top / bottom': `${safe('top')} / ${safe('bottom')}`,
+    'body / app / tabs': `${rect(document.body)} | ${rect($app)} | ${rect($tabs)}`,
+    ua: navigator.userAgent.match(/OS [\d_]+/)?.[0] ?? '',
+  };
+  alert(Object.entries(rows).map(([k, v]) => `${k}: ${v}`).join('\n'));
+}
 
 // Tab bar icons.
 for (const b of $tabs.querySelectorAll('button')) b.insertAdjacentHTML('afterbegin', ICONS[{ day: 'today', week: 'week', month: 'month' }[b.dataset.view]]);
