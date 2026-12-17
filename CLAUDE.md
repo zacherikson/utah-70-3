@@ -1,0 +1,91 @@
+# Training calendar
+
+Static PWA (no build) on GitHub Pages + Supabase (Postgres + Auth). The plan lives **only in the database**.
+Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or personal details in this repo.
+
+## Files
+- `index.html`, `app.js` (UI), `api.js` (auth + REST via `fetch`), `styles.css`, `sw.js` (app-shell cache), `config.js` (URL + publishable key only)
+- `supabase/migrations/` — schema history; add a new file for every schema change and apply it with `apply_migration`
+- Deploy = push to `main`. Bump `CACHE` in `sw.js` only if you add/rename shell files.
+
+## Schema (public)
+`settings` — one row: `user_id`, `race_name`, `race_date`, `updated_at`. The app's countdown reads it.
+
+`workouts`
+| column | notes |
+|---|---|
+| `id` bigint identity | |
+| `user_id` uuid | defaults to the owner; never set it by hand |
+| `date` date | the workout day (no times) |
+| `sort_order` smallint | order within a day, 0 first |
+| `sport` | `swim` `bike` `run` `strength` `brick` `rest` `race` |
+| `intensity` | `rest` `easy` `moderate` `hard` `race` (nullable) |
+| `title` text | short, shown in week/month views |
+| `duration_min` int | planned minutes; null for rest |
+| `targets` text | 1–2 lines: zones, paces, watts |
+| `details` text | full session; supports blank-line paragraphs, `- ` bullets, `**bold**` |
+| `status` | `planned` `done` `skipped` (athlete sets it in the app) |
+| `athlete_notes` text | athlete-written; don't overwrite |
+| `created_at`, `updated_at` | `updated_at` set by trigger |
+
+`plan_changes` — audit log written by trigger on `workouts` insert/update/delete: `workout_id`, `workout_date`, `op`, `source` (`app`/`sql`), `reason`, `old_row`, `new_row`, `changed_at`. Updates that only touch `status`/`athlete_notes` aren't logged. Not readable through the API; query via SQL.
+
+`private.weekly_load` — view per Monday-start week: `planned_hours`, `hard_sessions`, `training_days`, `done_hours`.
+
+A rest day is a `sport = 'rest'` row. An empty day has no rows.
+
+## Rules for editing workouts
+1. **Every write must set a reason in the same `execute_sql` call**, or the trigger raises:
+   `select set_config('app.change_reason', '<why>', true);` (scoped to that call only).
+2. Read before writing: check the affected dates and `private.weekly_load` before and after.
+3. Prefer `update` over delete+insert so history stays attached to one `id`.
+4. Don't change `status` or `athlete_notes` unless the athlete asks; they're the athlete's record.
+5. Keep `sort_order` contiguous within a day (0, 1, …).
+6. Coaching guardrails: at most 2 `hard` sessions per week (a race-type workout counts as hard), every 4th week is easy (~60–70% volume),
+   no hard sessions on back-to-back days, build run volume gradually (≤ ~10%/week), and nothing heroic in the final 14 days before the race.
+   Check training-day constraints with the athlete before moving sessions onto new days.
+7. The app reads the whole table, so changes show up on the next app open (no deploy needed).
+8. Show the athlete the proposed changes before bulk edits.
+
+## Example SQL
+
+Move a workout to another day:
+```sql
+select set_config('app.change_reason', 'Moved long ride: travel on Friday', true);
+update workouts set date = '2027-01-16', sort_order = 0 where id = 123;
+```
+
+Replace a workout (keep the row, change the content):
+```sql
+select set_config('app.change_reason', 'Swapped threshold run for easy run: sore calf', true);
+update workouts
+set sport = 'run', intensity = 'easy', title = 'Easy run', duration_min = 40,
+    targets = 'Z2, conversational',
+    details = 'Flat route. Stop if the calf tightens.'
+where id = 124;
+```
+
+Add a workout (second session of the day):
+```sql
+select set_config('app.change_reason', 'Added strength session', true);
+insert into workouts (date, sort_order, sport, intensity, title, duration_min, targets, details)
+values ('2027-01-14', 1, 'strength', 'easy', 'Core + hips', 25, null,
+        E'- Dead bug 3×10\n- Side plank 3×30s/side\n- Single-leg glute bridge 3×12');
+```
+
+Delete a workout:
+```sql
+select set_config('app.change_reason', 'Removed: duplicate', true);
+delete from workouts where id = 125;
+```
+
+Inspect:
+```sql
+select id, date, sort_order, sport, intensity, title, duration_min, status
+from workouts where date between '2027-01-11' and '2027-01-17' order by date, sort_order;
+
+select * from private.weekly_load where week_start >= current_date - 28;
+
+select changed_at, op, workout_date, reason, old_row->>'title' as old_title, new_row->>'title' as new_title
+from plan_changes order by changed_at desc limit 20;
+```
