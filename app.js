@@ -144,17 +144,13 @@ function card(w) {
     return `<article class="card rest"><div class="meta"><span>${icon('rest')} ${esc(w.title || 'Rest day')}</span></div>
       ${w.details ? `<div class="details">${md(w.details)}</div>` : ''}</article>`;
   }
-  return `<article class="card s-${w.sport} st-${w.status}" data-id="${w.id}">
+  return `<article class="card s-${w.sport}" data-id="${w.id}">
     <div class="meta"><span>${icon(w.sport)} ${name}</span>
       ${w.intensity ? `<span class="badge i-${w.intensity}">${w.intensity}</span>` : ''}
       <span class="dur">${dur(w.duration_min)}</span></div>
     <h2>${esc(w.title)}</h2>
     ${w.targets ? `<div class="targets">${md(w.targets)}</div>` : ''}
     ${w.details ? `<div class="details">${md(w.details)}</div>` : ''}
-    <div class="actions">
-      <button data-act="status" data-v="done" class="${w.status === 'done' ? 'on done' : ''}" ${editable ? '' : 'disabled'}>${ICONS.done} Done</button>
-      <button data-act="status" data-v="skipped" class="${w.status === 'skipped' ? 'on skipped' : ''}" ${editable ? '' : 'disabled'}>${ICONS.skip} Skip</button>
-    </div>
     <details class="notes" ${w.athlete_notes ? 'open' : ''}><summary>Notes</summary>
       <textarea rows="3" placeholder="How did it go?" ${editable ? '' : 'disabled'}>${esc(w.athlete_notes)}</textarea>
       <button data-act="notes" ${editable ? '' : 'disabled'}>Save note</button>
@@ -192,22 +188,21 @@ function dayView() {
 }
 
 function chip(w) {
-    return `<div class="chip s-${w.sport} st-${w.status}">${icon(w.sport)}<span class="t">${esc(w.title)}</span>
-    <span class="d">${w.sport === 'rest' ? '' : dur(w.duration_min)}</span>${w.status === 'done' ? `<span class="ok">${ICONS.done}</span>` : w.status === 'skipped' ? `<span class="sk">${ICONS.skip}</span>` : ''}</div>`;
+    return `<div class="chip s-${w.sport}">${icon(w.sport)}<span class="t">${esc(w.title)}</span>
+    <span class="d">${w.sport === 'rest' ? '' : dur(w.duration_min)}</span></div>`;
 }
 
 function weekView() {
   const mon = mondayOf(focus);
   const map = byDate();
   const t = today();
-  let planned = 0, done = 0, hard = 0;
+  let planned = 0, hard = 0;
   const rows = [];
   for (let i = 0; i < 7; i++) {
     const d = addDays(mon, i);
     const items = map.get(d) ?? [];
     for (const w of items) {
       planned += w.duration_min || 0;
-      if (w.status === 'done') done += w.duration_min || 0;
       if (w.intensity === 'hard' || w.intensity === 'race') hard++;
     }
     rows.push(`<button class="day ${d === t ? 'today' : ''}" data-act="day" data-d="${d}">
@@ -217,7 +212,7 @@ function weekView() {
   const label = `${fmt(mon, { month: 'short', day: 'numeric' })} – ${fmt(addDays(mon, 6), { month: 'short', day: 'numeric' })}`;
   const back = mon === mondayOf(t) ? '' : `<button class="link" data-act="go" data-to="${t}">This week</button>`;
   return header('Week') + '<div class="pane">' + nav(label, addDays(mon, -7), addDays(mon, 7), back)
-    + `<div class="summary"><span>Planned <b>${hours(planned)}</b></span><span>Done <b>${hours(done)}</b></span><span>Hard <b>${hard}</b></span></div>`
+    + `<div class="summary"><span>Planned <b>${hours(planned)}</b></span><span>Hard sessions <b>${hard}</b></span></div>`
     + `<section class="week">${rows.join('')}</section></div>`;
 }
 
@@ -237,7 +232,7 @@ function monthView() {
       const out = parse(d).getMonth() !== month;
       cells.push(`<button class="cell ${out ? 'out' : ''} ${d === t ? 'today' : ''}" data-act="day" data-d="${d}">
         <span class="n">${parse(d).getDate()}</span>
-        <span class="dots">${items.map((w) => `<i class="s-${w.sport} st-${w.status}"></i>`).join('')}</span>
+        <span class="dots">${items.map((w) => `<i class="s-${w.sport}"></i>`).join('')}</span>
         ${mins ? `<span class="h">${hours(mins).replace(' h', 'h')}</span>` : ''}</button>`);
     }
   } while (parse(d).getMonth() === month);
@@ -291,11 +286,6 @@ $app.addEventListener('click', async (e) => {
     case 'day': view = 'day'; focus = b.dataset.d; render(); $app.scrollTo(0, 0); break;
     case 'sync': sync(true); break;
     case 'diag': diagTap(); break;
-    case 'status': {
-      const w = data.workouts.find((x) => x.id === id);
-      patchWorkout(id, { status: w.status === b.dataset.v ? 'planned' : b.dataset.v });
-      break;
-    }
     case 'notes': {
       const v = b.closest('.card').querySelector('textarea').value.trim();
       if (await patchWorkout(id, { athlete_notes: v || null })) toast('Note saved');

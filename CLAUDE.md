@@ -24,13 +24,13 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 | `duration_min` int | planned minutes; null for rest |
 | `targets` text | 1–2 lines: zones, paces, watts |
 | `details` text | full session; supports blank-line paragraphs, `- ` bullets, `**bold**` |
-| `status` | `planned` `done` `skipped` (athlete sets it in the app) |
+| `status` | `planned` `done` `skipped`; not shown or set in the app, leave as `planned` |
 | `athlete_notes` text | athlete-written; don't overwrite |
 | `created_at`, `updated_at` | `updated_at` set by trigger |
 
 `plan_changes` — audit log written by trigger on `workouts` insert/update/delete: `workout_id`, `workout_date`, `op`, `source` (`app`/`sql`), `reason`, `old_row`, `new_row`, `changed_at`. Updates that only touch `status`/`athlete_notes` aren't logged. Not readable through the API; query via SQL.
 
-`private.weekly_load` — view per Monday-start week: `planned_hours`, `hard_sessions`, `training_days`, `done_hours`.
+`private.weekly_load` — view per Monday-start week: `planned_hours`, `hard_sessions`, `training_days` (ignore `done_hours`; status isn't tracked).
 
 A rest day is a `sport = 'rest'` row. An empty day has no rows.
 
@@ -40,7 +40,7 @@ A rest day is a `sport = 'rest'` row. An empty day has no rows.
    Optional: without it the change is still logged, with reason `(no reason given)`.
 2. Read before writing: check the affected dates and `private.weekly_load` before and after.
 3. Prefer `update` over delete+insert so history stays attached to one `id`.
-4. Don't change `status` or `athlete_notes` unless the athlete asks; they're the athlete's record.
+4. Don't change `athlete_notes` unless the athlete asks; it's the athlete's record. Leave `status` as `planned`.
 5. Keep `sort_order` contiguous within a day (0, 1, …).
 6. Coaching guardrails: at most 2 `hard` sessions per week (a race-type workout counts as hard), every 4th week is easy (~60–70% volume),
    no hard sessions on back-to-back days, build run volume gradually (≤ ~10%/week), and nothing heroic in the final 14 days before the race.
