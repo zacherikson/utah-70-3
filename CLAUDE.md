@@ -35,8 +35,9 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 A rest day is a `sport = 'rest'` row. An empty day has no rows.
 
 ## Rules for editing workouts
-1. **Every write must set a reason in the same `execute_sql` call**, or the trigger raises:
+1. **Set a reason in the same `execute_sql` call** so the change log explains itself:
    `select set_config('app.change_reason', '<why>', true);` (scoped to that call only).
+   Optional: without it the change is still logged, with reason `(no reason given)`.
 2. Read before writing: check the affected dates and `private.weekly_load` before and after.
 3. Prefer `update` over delete+insert so history stays attached to one `id`.
 4. Don't change `status` or `athlete_notes` unless the athlete asks; they're the athlete's record.

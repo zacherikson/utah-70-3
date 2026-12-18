@@ -27,7 +27,7 @@ The app is about 600 lines across four files. Without a build step there's nothi
 ## Editing the plan from claude.ai (phone)
 1. claude.ai → **Settings → Connectors** → add **Supabase** and authorize the org that owns this project.
 2. claude.ai → **Settings → Profile → personal preferences**: add a short block saying that the training plan lives in
-   Supabase project `<ref>`, table `public.workouts` (not the device calendar), with the reason rule and
+   Supabase project `<ref>`, table `public.workouts` (not the device calendar), asking for a change reason, and
    a link to [CLAUDE.md](CLAUDE.md). Preferences apply to every new chat, including ones opened from the lock-screen button.
 3. Test: "add an easy 40 min run tomorrow to my training plan", then reopen the app.
 
