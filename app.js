@@ -82,7 +82,7 @@ async function sync(manual = false) {
     ]);
     data = { workouts, settings: settings[0] ?? null, syncedAt: Date.now() };
     localStorage.setItem(CACHE_KEY, JSON.stringify(data));
-    if (manual) toast('Up to date');
+    if (manual) toast(`Up to date · ${workouts.length} workout${workouts.length === 1 ? '' : 's'}`);
   } catch (e) {
     if (e instanceof SignedOut) { data = null; localStorage.removeItem(CACHE_KEY); }
     else syncError = navigator.onLine ? 'Sync failed' : 'Offline';
@@ -172,13 +172,21 @@ function dayView() {
   const body = items.length
     ? items.map(card).join('') + (items.length > 1 && total ? `<p class="muted center">Total ${dur(total)}</p>` : '')
     : `<div class="empty">Nothing planned.</div>`;
+  // Next planned day after today (tomorrow, or later if the next days are empty).
   let next = '';
   if (isToday) {
+    const map = byDate();
+    const nd = [...map.keys()].filter((d) => d > t).sort()[0];
     const tmr = addDays(t, 1);
-    const tItems = byDate().get(tmr) ?? [];
-    next = `<button class="day next" data-act="day" data-d="${tmr}">
-      <div class="dl"><span>Tmrw</span><b>${parse(tmr).getDate()}</b></div>
-      <div class="dc">${tItems.length ? tItems.map(chip).join('') : '<span class="muted">Nothing planned</span>'}</div></button>`;
+    if (nd) {
+      const lbl = nd === tmr ? 'Tmrw' : dayDiff(t, nd) < 7 ? fmt(nd, { weekday: 'short' }) : fmt(nd, { month: 'short' });
+      next = `<p class="next-label">Next up${nd === tmr ? '' : ` · ${fmt(nd, { weekday: 'long', month: 'short', day: 'numeric' })}`}</p>
+        <button class="day next" data-act="day" data-d="${nd}">
+        <div class="dl"><span>${lbl}</span><b>${parse(nd).getDate()}</b></div>
+        <div class="dc">${map.get(nd).map(chip).join('')}</div></button>`;
+    } else {
+      next = `<p class="next-label">Nothing planned after today.</p>`;
+    }
   }
   return header(title) + `<div class="pane">${nav(label, addDays(focus, -1), addDays(focus, 1), back)}<section class="cards">${body}${next}</section></div>`;
 }

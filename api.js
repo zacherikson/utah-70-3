@@ -58,6 +58,7 @@ async function accessToken() {
 
 export async function rest(path, opts = {}, retry = true) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    cache: 'no-store', // always fetch the live plan
     ...opts,
     headers: {
       apikey: SUPABASE_KEY,
