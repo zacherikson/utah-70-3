@@ -63,14 +63,6 @@ function toast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
 }
 
-// Absolute time of last sync: "3:05 PM" today, else "Dec 16".
-function stamp(ts) {
-  const d = new Date(ts);
-  return iso(d) === today()
-    ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
 // ---------------------------------------------------------------- sync
 async function sync(manual = false) {
   if (syncing || !isSignedIn()) return;
@@ -115,19 +107,10 @@ async function patchWorkout(id, patch) {
 // ---------------------------------------------------------------- views
 function header(title) {
   const s = data?.settings;
-  let countdown = '';
-  if (s) {
-    const n = dayDiff(today(), s.race_date);
-    const label = n > 1 ? `<b>${n}</b> days to ${esc(s.race_name)}` : n === 1 ? `Tomorrow: ${esc(s.race_name)}`
-      : n === 0 ? `Race day: ${esc(s.race_name)}` : `${esc(s.race_name)} done`;
-    countdown = `<div class="countdown">${label}<span>${fmt(s.race_date, { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>`;
-  }
-  const status = syncing ? 'Updating…'
-    : syncError ? `${ICONS.refresh} ${syncError}${data?.syncedAt ? ` · ${stamp(data.syncedAt)}` : ''}`
-    : data?.syncedAt ? `${ICONS.refresh} Updated ${stamp(data.syncedAt)}` : `${ICONS.refresh} Refresh`;
-  return `<header class="top">
-    <div class="row"><h1 data-act="diag">${title}</h1><button class="sync ${syncError ? 'warn' : ''}" data-act="sync">${status}</button></div>
-    ${countdown}</header>`;
+  const n = s ? dayDiff(today(), s.race_date) : null;
+  const days = n == null || n < 0 ? '' : n === 0 ? 'Race day' : n;
+  return `<header class="top"><h1 data-act="diag">${title}</h1>
+    <span class="days" aria-label="${n} days to race">${days}</span><span></span></header>`;
 }
 
 function nav(label, prev, next, extra = '') {
@@ -284,7 +267,6 @@ $app.addEventListener('click', async (e) => {
   switch (b.dataset.act) {
     case 'go': focus = b.dataset.to; render(); break;
     case 'day': view = 'day'; focus = b.dataset.d; render(); $app.scrollTo(0, 0); break;
-    case 'sync': sync(true); break;
     case 'diag': diagTap(); break;
     case 'notes': {
       const v = b.closest('.card').querySelector('textarea').value.trim();
