@@ -110,7 +110,8 @@ function header(title) {
   const n = s ? dayDiff(today(), s.race_date) : null;
   const days = n == null || n < 0 ? '' : n === 0 ? 'Race day' : `T−${n}`;
   return `<header class="top"><h1 data-act="diag">${title}</h1>
-    <span class="days" aria-label="${n} days to race">${days}</span><span></span></header>`;
+    <span class="days" aria-label="${n} days to race">${days}</span>
+    <a class="ask" href="https://claude.ai/new" target="_blank" rel="noopener" aria-label="Ask Claude">${ICONS.ai}</a></header>`;
 }
 
 function nav(label, prev, next, extra = '') {

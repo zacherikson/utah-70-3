@@ -12,6 +12,8 @@ export const ICONS = {
   rest: svg(`<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>`),
   race: svg(`<path d="M5 21V3.5"/><path d="M5 4h14v9H5"/>
     <path d="M5 4h3.5v4.5H5zM12 4h3.5v4.5H12zM8.5 8.5H12V13H8.5zM15.5 8.5H19V13h-3.5z" fill="currentColor" stroke="none"/>`),
+  ai: svg(`<path d="M10 4.5 11.8 10a2 2 0 0 0 1.2 1.2l5.5 1.8-5.5 1.8a2 2 0 0 0-1.2 1.2L10 21.5 8.2 16A2 2 0 0 0 7 14.8L1.5 13 7 11.2A2 2 0 0 0 8.2 10Z"/>
+    <path d="m19 2 .9 2.6 2.6.9-2.6.9L19 9l-.9-2.6-2.6-.9 2.6-.9Z" fill="currentColor" stroke="none"/>`),
   done: svg(`<path d="m5 12.5 4.5 4.5L19 7.5"/>`),
   skip: svg(`<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>`),
   refresh: svg(`<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4.5h-4.5"/>`),
