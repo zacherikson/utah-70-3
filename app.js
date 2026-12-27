@@ -8,7 +8,8 @@ const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Da
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
 const addMonths = (s, n) => { const d = parse(s); return iso(new Date(d.getFullYear(), d.getMonth() + n, 1)); };
 const today = () => iso(new Date());
-const mondayOf = (s) => { const d = parse(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); };
+// Weeks run Sunday to Saturday: Sunday is the rest day that opens the new week.
+const weekStart = (s) => { const d = parse(s); d.setDate(d.getDate() - d.getDay()); return iso(d); };
 const dayDiff = (a, b) => {
   const [x, y] = [a, b].map((s) => { const [Y, M, D] = s.split('-').map(Number); return Date.UTC(Y, M - 1, D); });
   return Math.round((y - x) / 864e5);
@@ -89,7 +90,8 @@ function curve(pts, k = 0.42) {
   }, `M${n(pts[0][0])} ${n(pts[0][1])}`);
 }
 
-const focusFor = (date) => (data?.focus ?? []).find((f) => f.week_start === mondayOf(date));
+// weekly_focus rows are keyed by the week's Monday.
+const focusFor = (date) => (data?.focus ?? []).find((f) => f.week_start === addDays(weekStart(date), 1));
 
 function toast(msg) {
   let el = document.getElementById('toast');
@@ -262,16 +264,16 @@ function trail(days, t) {
 }
 
 function weekView() {
-  const mon = mondayOf(focus);
+  const sun = weekStart(focus);
   const map = byDate();
   const t = today();
   let days = Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(mon, i);
+    const date = addDays(sun, i);
     const items = map.get(date) ?? [];
     return { date, items, min: minutes(items), parts: dayParts(items) };
   });
   // Sunday is always off: show it only when something is planned.
-  if (!days[6].parts.length) days = days.slice(0, 6);
+  if (!days[0].parts.length) days = days.slice(1);
   const top = Math.max(100, ...days.flatMap((d) => d.items.map((w) => w.duration_min || 0)));
   const row = (d) => {
     const lines = d.items.length ? d.items.map((w) => {
@@ -284,11 +286,11 @@ function weekView() {
       <span class="dl">${fmt(d.date, { weekday: 'short' })}<b class="${d.date === t ? 'on' : ''}">${parse(d.date).getDate()}</b></span><span class="ws">${lines}</span></button>`;
   };
   const last = days[days.length - 1].date;
-  const label = `${fmt(mon, { month: 'short', day: 'numeric' })} – ${fmt(last, { month: 'short', day: 'numeric' })}`;
-  const back = mon === mondayOf(t) ? '' : `<button class="link" data-act="go" data-to="${t}">This week</button>`;
-  const f = focusFor(mon);
+  const label = `${fmt(days[0].date, { month: 'short', day: 'numeric' })} – ${fmt(last, { month: 'short', day: 'numeric' })}`;
+  const back = sun === weekStart(t) ? '' : `<button class="link" data-act="go" data-to="${t}">This week</button>`;
+  const f = focusFor(sun);
   const total = days.reduce((a, d) => a + d.min, 0);
-  return header('Week') + '<div class="pane">' + nav(label, addDays(mon, -7), addDays(mon, 7), back)
+  return header('Week') + '<div class="pane">' + nav(label, addDays(sun, -7), addDays(sun, 7), back)
     + trail(days, t)
     + (f?.details
       ? `<details class="focus"><summary><h2>${esc(f.cue)}</h2><span>${hours(total)}</span></summary><div class="details">${md(f.details)}</div></details>`
@@ -338,7 +340,7 @@ function monthView() {
   const cells = [];
   const seen = new Set();
   let total = 0;
-  let d = mondayOf(f);
+  let d = weekStart(f);
   do {
     const week = { start: d, min: 0 };
     for (let i = 0; i < 7; i++, d = addDays(d, 1)) {
@@ -358,8 +360,8 @@ function monthView() {
   const legend = Object.keys(COLORS).filter((k) => ['swim', 'bike', 'run'].includes(k) || seen.has(k));
   return header('Month') + '<div class="pane">' + nav(fmt(f, { month: 'long', year: 'numeric' }), addMonths(f, -1), addMonths(f, 1), back)
     + climb(weeks)
-    + `<div class="grid head">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<span>${x}</span>`).join('')}</div>`
-    + `<section class="grid">${cells.join('')}</section>`
+    + `<div class="grid head">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((x) => `<span>${x}</span>`).join('')}</div>`
+    + `<section class="grid ${weeks.length > 5 ? 'six' : ''}">${cells.join('')}</section>`
     + `<div class="legend"><b>${hours(total)}</b>${legend.map((k) => `<span><i style="background:${COLORS[k]}"></i>${SPORTS[k]}</span>`).join('')}</div></div>`
     + `<div class="center"><button class="link" data-act="signout">Sign out</button></div>`;
 }
@@ -456,7 +458,7 @@ document.body.prepend($ptr);
 let g = null; // { x, y, t, mode: null | 'h' | 'v', dx, dy, atTop }
 
 function step(dir) {
-  if (view === 'week') focus = addDays(mondayOf(focus), 7 * dir);
+  if (view === 'week') focus = addDays(weekStart(focus), 7 * dir);
   else if (view === 'month') focus = addMonths(focus, dir);
   else focus = addDays(focus, dir);
 }

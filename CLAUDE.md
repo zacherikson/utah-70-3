@@ -8,7 +8,8 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 - `supabase/migrations/` — schema history; add a new file for every schema change and apply it with `apply_migration`
 - `timp.webp` (Mount Timpanogos background, made by the athlete with ChatGPT), `fonts/` (Figtree, SIL OFL)
 - Sport colors: `COLORS` in `app.js`. Page colors: variables in `styles.css`. Keep both matched to `timp.webp`.
-- Week view hides Sunday unless something other than rest is planned.
+- The app's weeks run **Sunday to Saturday**, so on Sunday it shows the week ahead. Week view hides Sunday unless something other than rest is planned.
+  The database still keys weeks by Monday (`weekly_focus.week_start`, `private.weekly_load`); with Sunday off, both cover the same training days.
 - Deploy = push to `main`. Bump `CACHE` in `sw.js` only if you add/rename shell files.
 
 ## Schema (public)
