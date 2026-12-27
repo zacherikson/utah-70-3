@@ -7,6 +7,7 @@
   --text: #f7f5fa; --muted: #c0c6ea; --soft: #d9dcf5; --accent: #ffbdd2;
   --w: min(100vw, 480px);          /* column width; the layout scales from it */
   --safe: env(safe-area-inset-top);
+  --up: min(0px, calc(var(--safe) - var(--w) * .2));  /* crops the photo's empty sky so the ridge sits just under the title */
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -25,7 +26,7 @@ body {
 /* Behind everything, from the very top of the screen; app.js moves it with the scroller. */
 #sky { position: absolute; top: 0; left: 50%; width: var(--w); height: calc(var(--w) * 1.5); margin-left: calc(var(--w) / -2);
   will-change: transform; }
-#sky.photo { background: url(./timp.webp) top / 100% auto no-repeat; }
+#sky.photo { background: url(./timp.webp) 0 var(--up) / 100% auto no-repeat; }
 #sky.plain { height: calc(var(--safe) + 80px + var(--w) * .47); background: linear-gradient(#19327c, #4b4eab 42%, #a066ba 74%, #ee80ab); }
 #app { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
@@ -53,7 +54,7 @@ h1 { font-size: 30px; line-height: 1.15; font-weight: 700; margin: 0; }
 .nav .label { display: flex; flex-direction: column; align-items: center; font-size: 17px; line-height: 1.25; font-weight: 600; }
 
 /* day */
-.hero { padding: 8px 20px 16px; min-height: calc(var(--w) * 1.31 - var(--safe) - 92px); text-shadow: 0 1px 12px #101a4666; }
+.hero { padding: 8px 20px 16px; min-height: calc(var(--w) * 1.08 - 92px); text-shadow: 0 1px 12px #101a4666; }
 .hero .kind { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; }
 .hero h2 { margin: 4px 0 0; font-size: 44px; line-height: 1.02; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
 .hero h2.long { font-size: 34px; line-height: 1.08; }
