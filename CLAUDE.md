@@ -6,6 +6,9 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 ## Files
 - `index.html`, `app.js` (UI), `api.js` (auth + REST via `fetch`), `icons.js` (inline SVG icons), `styles.css`, `sw.js` (app-shell cache), `config.js` (URL + publishable key only)
 - `supabase/migrations/` — schema history; add a new file for every schema change and apply it with `apply_migration`
+- `timp.webp` (Mount Timpanogos background, made by the athlete with ChatGPT), `fonts/` (Figtree, SIL OFL)
+- Sport colors: `COLORS` in `app.js`. Page colors: variables in `styles.css`. Keep both matched to `timp.webp`.
+- Week view hides Sunday unless something other than rest is planned.
 - Deploy = push to `main`. Bump `CACHE` in `sw.js` only if you add/rename shell files.
 
 ## Schema (public)
@@ -22,6 +25,7 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 | `intensity` | `rest` `easy` `moderate` `hard` `race` (nullable) |
 | `title` text | short, shown in week/month views |
 | `duration_min` int | planned minutes; null for rest |
+| `run_min` int | brick only: how many of `duration_min` are the run (the app splits ride/run time with it); null otherwise |
 | `targets` text | 1–2 lines: zones, paces, watts |
 | `details` text | full session; supports blank-line paragraphs, `- ` bullets, `**bold**` |
 | `status` | `planned` `done` `skipped`; not shown or set in the app, leave as `planned` |
@@ -49,7 +53,8 @@ A rest day is a `sport = 'rest'` row. An empty day has no rows.
 2. Read before writing: check the affected dates and `private.weekly_load` before and after.
 3. Prefer `update` over delete+insert so history stays attached to one `id`.
 4. Don't change `athlete_notes` unless the athlete asks; it's the athlete's record. Leave `status` as `planned`.
-5. Keep `sort_order` contiguous within a day (0, 1, …).
+5. Every brick needs `run_min`, and it must change with `duration_min`. Clear it (null) if a brick becomes another sport.
+   Keep `sort_order` contiguous within a day (0, 1, …).
 6. Coaching guardrails: at most 2 `hard` sessions per week (a race-type workout counts as hard), every 4th week is easy (~60–70% volume),
    no hard sessions on back-to-back days, build run volume gradually (≤ ~10%/week), and nothing heroic in the final 14 days before the race.
    Check training-day constraints with the athlete before moving sessions onto new days.

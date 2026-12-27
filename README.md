@@ -1,13 +1,13 @@
 # Training calendar
 
-A personal training calendar PWA. It opens to today's workout and has week and month views, done/skip status, notes, a race countdown, and offline read-only access.
+A personal training calendar PWA. It opens to today's workout and has week and month views, done/skip status, notes, a race countdown, and offline read-only access. The design is built around `timp.webp`, a Mount Timpanogos illustration.
 
 - **Frontend:** static HTML/CSS/JS (no build, no dependencies) on GitHub Pages: <https://zacherikson.github.io/utah-70-3/>
 - **Backend:** Supabase free plan (Postgres + Auth). There's no custom server.
 - **Plan edits:** SQL through the Supabase MCP. See [CLAUDE.md](CLAUDE.md). No code change or redeploy is needed.
 
 ## Why no framework
-The app is about 600 lines across four files. Without a build step there's nothing to install, upgrade or break: deploying is `git push`.
+The app is a few hundred lines across four files. Without a build step there's nothing to install, upgrade or break: deploying is `git push`.
 `api.js` calls Supabase's Auth and REST endpoints with `fetch`, so there's no client library to keep up to date.
 
 ## Setup (new Supabase project)

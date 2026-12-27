@@ -1,9 +1,10 @@
 // App-shell cache, network-first with a 2.5 s fallback to cache: fresh deploys
 // show on the next launch, and it still opens offline. Supabase API calls are never cached here
 // (the app keeps the last loaded plan in localStorage).
-const CACHE = 'shell-v7';
+const CACHE = 'shell-v8';
 const SHELL = [
   './', './index.html', './app.js', './api.js', './icons.js', './config.js', './styles.css',
+  './timp.webp', './fonts/figtree-500.woff2', './fonts/figtree-600.woff2', './fonts/figtree-700.woff2',
   './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png',
 ];
 
