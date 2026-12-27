@@ -21,7 +21,7 @@ const SPORTS = {
   swim: 'Swim', bike: 'Bike', run: 'Run', strength: 'Strength', brick: 'Brick', rest: 'Rest', race: 'Race',
 };
 const icon = (sport) => ICONS[sport] ?? '';
-let data = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); // { workouts, settings, syncedAt }
+let data = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); // { workouts, settings, focus, syncedAt }
 let view = 'day';
 let focus = today();
 let syncing = false;
@@ -54,6 +54,8 @@ function byDate() {
   return m;
 }
 
+const focusFor = (date) => (data?.focus ?? []).find((f) => f.week_start === mondayOf(date));
+
 function toast(msg) {
   let el = document.getElementById('toast');
   if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.append(el); }
@@ -68,11 +70,16 @@ async function sync(manual = false) {
   if (syncing || !isSignedIn()) return;
   syncing = true; syncError = null; render();
   try {
-    const [workouts, settings] = await Promise.all([
+    const [workouts, settings, weekly] = await Promise.all([
       rest('workouts?select=*&order=date.asc,sort_order.asc,id.asc'),
       rest('settings?select=race_name,race_date'),
+      // Nice-to-have: if it fails, keep the last loaded cues and still sync the plan.
+      rest('weekly_focus?select=week_start,cue,details&order=week_start.asc').catch((e) => {
+        if (e instanceof SignedOut) throw e;
+        return data?.focus ?? [];
+      }),
     ]);
-    data = { workouts, settings: settings[0] ?? null, syncedAt: Date.now() };
+    data = { workouts, settings: settings[0] ?? null, focus: weekly, syncedAt: Date.now() };
     localStorage.setItem(CACHE_KEY, JSON.stringify(data));
     if (manual) toast(`Up to date · ${workouts.length} workout${workouts.length === 1 ? '' : 's'}`);
   } catch (e) {
@@ -141,6 +148,17 @@ function card(w) {
     </details></article>`;
 }
 
+// Today: one tappable line. Week: cue plus details.
+function cueLine(date) {
+  const f = focusFor(date);
+  return f ? `<button class="cue line" data-act="week"><span>This week</span><b>${esc(f.cue)}</b></button>` : '';
+}
+
+function cueCard(date) {
+  const f = focusFor(date);
+  return f ? `<div class="cue"><span>Focus</span><b>${esc(f.cue)}</b>${f.details ? `<div class="details">${md(f.details)}</div>` : ''}</div>` : '';
+}
+
 function dayView() {
   const t = today();
   const items = byDate().get(focus) ?? [];
@@ -168,7 +186,7 @@ function dayView() {
       next = `<p class="next-label">Nothing planned after today.</p>`;
     }
   }
-  return header(title) + `<div class="pane">${nav(label, addDays(focus, -1), addDays(focus, 1), back)}<section class="cards">${body}${next}</section></div>`;
+  return header(title) + `<div class="pane">${nav(label, addDays(focus, -1), addDays(focus, 1), back)}<section class="cards">${isToday ? cueLine(t) : ''}${body}${next}</section></div>`;
 }
 
 function chip(w) {
@@ -196,6 +214,7 @@ function weekView() {
   const label = `${fmt(mon, { month: 'short', day: 'numeric' })} – ${fmt(addDays(mon, 6), { month: 'short', day: 'numeric' })}`;
   const back = mon === mondayOf(t) ? '' : `<button class="link" data-act="go" data-to="${t}">This week</button>`;
   return header('Week') + '<div class="pane">' + nav(label, addDays(mon, -7), addDays(mon, 7), back)
+    + cueCard(mon)
     + `<div class="summary"><span>Planned <b>${hours(planned)}</b></span><span>Hard sessions <b>${hard}</b></span></div>`
     + `<section class="week">${rows.join('')}</section></div>`;
 }
@@ -268,6 +287,7 @@ $app.addEventListener('click', async (e) => {
   switch (b.dataset.act) {
     case 'go': focus = b.dataset.to; render(); break;
     case 'day': view = 'day'; focus = b.dataset.d; render(); $app.scrollTo(0, 0); break;
+    case 'week': view = 'week'; render(); $app.scrollTo(0, 0); break;
     case 'diag': diagTap(); break;
     case 'notes': {
       const v = b.closest('.card').querySelector('textarea').value.trim();

@@ -44,7 +44,7 @@ Then open <http://localhost:8000/>. All paths are relative, so the `/utah-70-3/`
 
 ## Security model
 - Row-level security is on for every table. The `anon` role has no grants.
-- A signed-in user can `select` their own `settings` and `workouts`, and `update` only `status` and `athlete_notes`.
+- A signed-in user can `select` their own `settings`, `workouts` and `weekly_focus`, and `update` only `status` and `athlete_notes`.
 - `plan_changes` isn't reachable through the API at all.
 - Public signups are disabled, so the only account is the one created in the dashboard.
 - Logged-out check (should return `[]` or a permission error, never rows):
@@ -56,5 +56,5 @@ Then open <http://localhost:8000/>. All paths are relative, so the `/utah-70-3/`
 Free projects pause after about 7 days without activity. Opening the app counts as activity.
 
 1. Open the Supabase dashboard, select the project, and click **Restore project**. It takes a few minutes. The data, URL and keys don't change, so the app works again with no changes.
-2. If restore isn't offered (projects paused for more than 90 days can't be restored), download the backup from the paused project's page. Then create a new project, repeat **Setup**, restore the `workouts`/`settings`/`plan_changes` data from the backup, and update `config.js` with the new URL and key.
+2. If restore isn't offered (projects paused for more than 90 days can't be restored), download the backup from the paused project's page. Then create a new project, repeat **Setup**, restore the `workouts`/`settings`/`weekly_focus`/`plan_changes` data from the backup, and update `config.js` with the new URL and key.
 3. Insurance: occasionally ask Claude to export the plan (`select json_agg(w) from workouts w`). Keep that file outside this public repo.

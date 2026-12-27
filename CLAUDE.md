@@ -28,6 +28,14 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 | `athlete_notes` text | athlete-written; don't overwrite |
 | `created_at`, `updated_at` | `updated_at` set by trigger |
 
+`weekly_focus` — one cue per week, shown in the week view and on Today. Read-only in the app; no row = nothing shown.
+| column | notes |
+|---|---|
+| `user_id` uuid | defaults to the owner; never set it by hand |
+| `week_start` date | the week's Monday (enforced); one row per week |
+| `cue` text | max 60 characters: one thing to think about |
+| `details` text | optional, max 400 characters: why and how; same formatting as workout `details` |
+
 `plan_changes` — audit log written by trigger on `workouts` insert/update/delete: `workout_id`, `workout_date`, `op`, `source` (`app`/`sql`), `reason`, `old_row`, `new_row`, `changed_at`. Updates that only touch `status`/`athlete_notes` aren't logged. Not readable through the API; query via SQL.
 
 `private.weekly_load` — view per Monday-start week: `planned_hours`, `hard_sessions`, `training_days` (ignore `done_hours`; status isn't tracked).
@@ -78,6 +86,13 @@ Delete a workout:
 ```sql
 select set_config('app.change_reason', 'Removed: duplicate', true);
 delete from workouts where id = 125;
+```
+
+Set a week's cue (one theme; check recent ones first so it doesn't repeat without a reason):
+```sql
+insert into weekly_focus (week_start, cue, details)
+values ('2027-01-11', '<cue>', '<why and how>')
+on conflict (user_id, week_start) do update set cue = excluded.cue, details = excluded.details;
 ```
 
 Inspect:
