@@ -161,9 +161,13 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
   background: #fff; color: var(--bg); padding: 9px 16px; border-radius: 99px; font-size: 15px; font-weight: 600; opacity: 0; transition: .2s; pointer-events: none; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-/* Installed app on iOS 26: the layout viewport is short by the status bar height (measured 812 vs a
-   874 screen) and nothing below it is painted, so the shell stays inside it. The unpainted strip already
-   covers the home indicator, so the tab bar drops its bottom safe-area margin (class set in app.js). */
+/* Installed app on iOS 26: the layout viewport is short by the status bar height (812 vs an 874 screen).
+   iOS fixes where it sits when the app is added to the Home Screen (classes set in app.js):
+   .short-vp  = it starts behind the status bar, and an unpainted strip below it already covers the home indicator.
+   .below-bar = it starts below the status bar and reaches the bottom edge, so the tabs must clear the home
+                indicator, and the sky fades into the navy status bar. */
 .short-vp #tabs { margin-bottom: 4px; }
+.below-bar #tabs { margin-bottom: max(28px, env(safe-area-inset-bottom)); }
+.below-bar #sky::before { content: ""; position: absolute; inset: 0 0 auto; height: 110px; background: linear-gradient(var(--bg), #101a4600); }
 @media (max-height: 700px) { .hero { min-height: 0; padding-bottom: 28vh; } }
 @media (prefers-reduced-motion: reduce) { #toast, #ptr { transition: none; } }

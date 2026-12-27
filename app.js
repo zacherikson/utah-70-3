@@ -554,7 +554,13 @@ function diagTap() {
 function checkViewport() {
   const portrait = innerHeight > innerWidth;
   const screenH = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-  document.documentElement.classList.toggle('short-vp', navigator.standalone === true && screenH - innerHeight > 20);
+  const short = navigator.standalone === true && screenH - innerHeight > 20;
+  const el = Object.assign(document.createElement('div'), { style: 'position:fixed;visibility:hidden;height:env(safe-area-inset-top)' });
+  document.body.append(el);
+  const under = el.getBoundingClientRect().height > 0; // the page starts behind the status bar, not below it
+  el.remove();
+  document.documentElement.classList.toggle('short-vp', short && under);
+  document.documentElement.classList.toggle('below-bar', short && !under);
 }
 checkViewport();
 addEventListener('resize', checkViewport);
