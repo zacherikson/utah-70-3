@@ -155,9 +155,20 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 .login button { padding: 13px; border-radius: 26px; background: #fff; color: var(--bg); font-weight: 700; }
 .err { color: #ffd0dd; font-size: 15px; min-height: 1.3em; margin: 0; }
 
-#ptr { position: fixed; left: 50%; top: calc(var(--safe) + 6px); transform: translate(-50%, 0); z-index: 10;
-  background: var(--panel); color: var(--soft); padding: 6px 12px; border-radius: 99px; font-size: 14px;
-  opacity: 0; pointer-events: none; transition: opacity .15s; }
+/* pull to refresh: the page slides down (--pull) and the ridge draws itself in the gap (--drawn) */
+.wrap { transform: translateY(var(--pull, 0px)); }
+#sky { transform-origin: 50% 0; }
+.settle .wrap, .settle #sky, .settle #ptr { transition: transform .32s cubic-bezier(.2, .8, .2, 1), opacity .25s; }
+#ptr { position: absolute; left: 50%; top: calc(var(--safe) + 14px); width: 84px; margin-left: -42px; pointer-events: none;
+  opacity: var(--drawn, 0); transform: translateY(calc((var(--pull, 0px) - 52px) / 2)); }
+#ptr svg { display: block; width: 100%; overflow: visible; }
+#ptr path { fill: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--drawn, 0)); transition: stroke .15s; }
+#ptr.ready path { stroke: var(--accent); }
+#ptr.busy path { stroke: #ffffff4d; }
+#ptr .glow { visibility: hidden; }
+#ptr.busy .glow { visibility: visible; stroke: var(--accent); stroke-dasharray: .3 1.3; animation: ridge 1s linear infinite; }
+@keyframes ridge { from { stroke-dashoffset: .3; } to { stroke-dashoffset: -1; } }
 #toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
   background: #fff; color: var(--bg); padding: 9px 16px; border-radius: 99px; font-size: 15px; font-weight: 600; opacity: 0; transition: .2s; pointer-events: none; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -171,4 +182,4 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 .below-bar #tabs { margin-bottom: max(28px, env(safe-area-inset-bottom)); }
 .below-bar #sky::before { content: ""; position: absolute; inset: 0 0 auto; height: 110px; background: linear-gradient(var(--bg), #101a4600); }
 @media (max-height: 700px) { .hero { min-height: 0; padding-bottom: 28vh; } }
-@media (prefers-reduced-motion: reduce) { #toast, #ptr { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #toast, .settle .wrap, .settle #sky, .settle #ptr { transition: none; } #ptr.busy .glow { animation: none; stroke-dasharray: 1; } }

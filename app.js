@@ -118,7 +118,6 @@ async function sync(manual = false) {
     ]);
     data = { workouts, settings: settings[0] ?? null, focus: weekly, syncedAt: Date.now() };
     localStorage.setItem(CACHE_KEY, JSON.stringify(data));
-    if (manual) toast(`Up to date · ${workouts.length} workout${workouts.length === 1 ? '' : 's'}`);
   } catch (e) {
     if (e instanceof SignedOut) { data = null; localStorage.removeItem(CACHE_KEY); }
     else syncError = navigator.onLine ? 'Sync failed' : 'Offline';
@@ -439,7 +438,12 @@ $app.addEventListener('submit', async (e) => {
 });
 
 // The sky sits behind the scroller (so it reaches under the status bar) and moves with it.
-$app.addEventListener('scroll', () => { $sky.style.transform = `translateY(${-Math.max($app.scrollTop, 0)}px)`; }, { passive: true });
+// While pulling to refresh it stretches from the top, so its lower edge follows the page.
+let pull = 0;
+function moveSky() {
+  $sky.style.transform = pull > 0 ? `scale(${1 + pull / ($sky.offsetHeight || 1)})` : `translateY(${-Math.max($app.scrollTop, 0)}px)`;
+}
+$app.addEventListener('scroll', moveSky, { passive: true });
 
 // Re-check "today" and refresh when the app comes back to the foreground.
 let lastDay = today();
@@ -452,9 +456,31 @@ document.addEventListener('visibilitychange', () => {
 
 // Touch gestures: horizontal swipe = previous/next day, week or month;
 // pull down at the top = refresh (iOS standalone PWAs have neither built in).
-const PTR_TRIGGER = 70, SWIPE_TRIGGER = 60;
-const $ptr = Object.assign(document.createElement('div'), { id: 'ptr' });
-document.body.prepend($ptr);
+const PTR_TRIGGER = 48, PTR_HOLD = 52, SWIPE_TRIGGER = 60;
+// The Timpanogos ridge: drawn by the pull, lit from left to right while syncing.
+const RIDGE = 'M2 24 14 15 18 17 30 8 35 11 43 4 49 9 55 6 64 13 70 12 82 24';
+const $ptr = Object.assign(document.createElement('div'), { id: 'ptr',
+  innerHTML: `<svg viewBox="0 0 84 28" aria-hidden="true"><path pathLength="1" d="${RIDGE}"/><path class="glow" pathLength="1" d="${RIDGE}"/></svg>` });
+$app.before($ptr);
+
+// The page moves down by px. Set on #app, so it survives a re-render.
+function setPull(px) {
+  pull = px;
+  $app.style.setProperty('--pull', `${px}px`);
+  $ptr.style.setProperty('--pull', `${px}px`);
+  $ptr.style.setProperty('--drawn', Math.min(px / PTR_TRIGGER, 1));
+  moveSky();
+}
+
+async function refresh() {
+  document.body.classList.add('settle');
+  $ptr.classList.add('busy');
+  setPull(PTR_HOLD);
+  await Promise.all([sync(true), new Promise((res) => setTimeout(res, 900))]); // long enough to read as a refresh
+  $app.getBoundingClientRect(); // start the slide back from the re-rendered page
+  setPull(0);
+  $ptr.classList.remove('busy');
+}
 let g = null; // { x, y, t, mode: null | 'h' | 'v', dx, dy, atTop }
 
 function step(dir) {
@@ -478,7 +504,7 @@ function slide(dir) {
 }
 
 $app.addEventListener('touchstart', (e) => {
-  if (!isSignedIn() || e.touches.length > 1 || e.target.closest('textarea, input')) { g = null; return; }
+  if (!isSignedIn() || e.touches.length > 1 || $ptr.classList.contains('busy') || e.target.closest('textarea, input')) { g = null; return; }
   const t = e.touches[0];
   g = { x: t.clientX, y: t.clientY, t: Date.now(), mode: null, dx: 0, dy: 0, atTop: $app.scrollTop <= 0 && !syncing };
 }, { passive: true });
@@ -492,30 +518,33 @@ $app.addEventListener('touchmove', (e) => {
     e.preventDefault(); // keep the page from scrolling while swiping sideways
     const pane = $app.querySelector('.pane');
     if (pane) { pane.style.transition = 'none'; pane.style.transform = `translateX(${g.dx}px)`; }
-  } else if (g.mode === 'v' && g.atTop && g.dy > 0) {
-    const p = Math.min(g.dy / PTR_TRIGGER, 1);
-    $ptr.textContent = p >= 1 ? 'Release to refresh' : 'Pull to refresh';
-    $ptr.style.opacity = p;
-    $ptr.style.transform = `translate(-50%, ${Math.min(g.dy, PTR_TRIGGER) * 0.6}px)`;
+  } else if (g.atTop && (g.mode === 'v' ? g.dy > 0 || pull > 0 : g.dy > Math.abs(g.dx))) {
+    if (e.cancelable) e.preventDefault(); // no native rubber band on top of ours
+    if (g.mode !== 'v') return;
+    document.body.classList.remove('settle');
+    setPull(110 * (1 - Math.exp(-Math.max(g.dy - 10, 0) / 160))); // gets heavier the further you pull
+    $ptr.classList.toggle('ready', pull >= PTR_TRIGGER);
   }
 }, { passive: false });
 
-function endGesture() {
+function endGesture(cancelled = false) {
   if (!g) return;
-  const { mode, dx, dy, atTop, t } = g;
+  const { mode, dx, t } = g;
   g = null;
-  $ptr.style.opacity = 0; $ptr.style.transform = 'translate(-50%, 0)';
   if (mode === 'h') {
     const fast = Math.abs(dx) > 30 && Date.now() - t < 250;
     if (Math.abs(dx) > SWIPE_TRIGGER || fast) return slide(dx < 0 ? 1 : -1);
     const pane = $app.querySelector('.pane');
     if (pane) { pane.style.transition = 'transform .18s ease-out'; pane.style.transform = ''; }
-  } else if (mode === 'v' && atTop && dy >= PTR_TRIGGER) {
-    sync(true);
+  } else if (pull > 0) {
+    $ptr.classList.remove('ready');
+    if (pull >= PTR_TRIGGER && !cancelled) return void refresh();
+    document.body.classList.add('settle');
+    setPull(0);
   }
 }
-$app.addEventListener('touchend', endGesture);
-$app.addEventListener('touchcancel', endGesture);
+$app.addEventListener('touchend', () => endGesture());
+$app.addEventListener('touchcancel', () => endGesture(true));
 
 window.addEventListener('online', () => { render(); sync(); });
 window.addEventListener('offline', () => { syncError = 'Offline'; render(); });
