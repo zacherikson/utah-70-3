@@ -28,7 +28,7 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 | `athlete_notes` text | athlete-written; don't overwrite |
 | `created_at`, `updated_at` | `updated_at` set by trigger |
 
-`weekly_focus` — one cue per week, shown in the week view and on Today. Read-only in the app; no row = nothing shown.
+`weekly_focus` — one cue per week, shown in the week view and on each day of that week. Read-only in the app; no row = nothing shown.
 | column | notes |
 |---|---|
 | `user_id` uuid | defaults to the owner; never set it by hand |

@@ -148,10 +148,10 @@ function card(w) {
     </details></article>`;
 }
 
-// Today: one tappable line. Week: cue plus details.
+// Day view: one tappable line for that day's week. Week view: cue plus details.
 function cueLine(date) {
   const f = focusFor(date);
-  return f ? `<button class="cue line" data-act="week"><span>This week</span><b>${esc(f.cue)}</b></button>` : '';
+  return f ? `<button class="cue line" data-act="week"><span>Focus</span><b>${esc(f.cue)}</b></button>` : '';
 }
 
 function cueCard(date) {
@@ -186,7 +186,7 @@ function dayView() {
       next = `<p class="next-label">Nothing planned after today.</p>`;
     }
   }
-  return header(title) + `<div class="pane">${nav(label, addDays(focus, -1), addDays(focus, 1), back)}<section class="cards">${isToday ? cueLine(t) : ''}${body}${next}</section></div>`;
+  return header(title) + `<div class="pane">${nav(label, addDays(focus, -1), addDays(focus, 1), back)}<section class="cards">${cueLine(focus)}${body}${next}</section></div>`;
 }
 
 function chip(w) {
