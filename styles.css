@@ -4,7 +4,7 @@
 @font-face { font-family: Figtree; font-weight: 700; font-display: swap; src: url(./fonts/figtree-700.woff2) format("woff2"); }
 :root {
   --bg: #101a46; --panel: #232e66; --panel2: #414d92; --line: #2f3a78;
-  --text: #f7f5fa; --muted: #c0c6ea; --soft: #d9dcf5; --accent: #ffbdd2;
+  --text: #f7f5fa; --muted: #c0c6ea; --soft: #d9dcf5; --accent: #ffbdd2; --warn: #ffe08a;
   --w: min(100vw, 480px);          /* column width; the layout scales from it */
   --safe: env(safe-area-inset-top);
   --gap: calc(8px + env(safe-area-inset-bottom));  /* tabs to the bottom edge */
@@ -104,6 +104,30 @@ h1 { font-size: 30px; line-height: 1.15; font-weight: 700; margin: 0; }
 .cue span { display: block; font-size: 15px; color: var(--muted); }
 .cue b { font-size: 22px; line-height: 1.2; font-weight: 700; color: var(--accent); }
 
+/* what happened: the result card, and the plan below it */
+.warn { color: var(--warn); }
+.result .which { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-weight: 600; color: var(--soft); }
+.result .head { display: flex; align-items: center; justify-content: space-between; font-size: 17px; color: var(--soft); }
+.result h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 22px; line-height: 1.3; font-weight: 700; color: var(--text); }
+.result h3.warn { color: var(--warn); }
+.result .head b { font-size: 27px; line-height: 1.1; font-weight: 700; color: var(--text); }
+.result .why { margin: 2px 0 0; color: var(--soft); }
+.result .line { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.result .line span { color: var(--soft); }
+.result .line b { font-weight: 600; }
+.meter { position: relative; height: 12px; margin-top: 6px; border-radius: 6px; background: var(--panel2); }
+.meter i { display: block; height: 100%; border-radius: 6px; background: var(--c); }
+.meter.hr i { border-radius: 6px 0 0 6px; background: #ffffff59; }
+.meter u { position: absolute; top: -4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--panel); }
+.meter u.warn { background: var(--warn); }
+.result .cap { width: 50%; margin: 6px 0 0; text-align: right; font-size: 14px; line-height: 1.2; color: var(--soft); }
+.card.after { background: none; padding-top: 2px; padding-bottom: 2px; }
+.card.after .plan { margin: 0; font-size: 15px; color: var(--muted); }
+.card.after .targets, .card.after .targets.big { font-size: 17px; line-height: 1.35; font-weight: 600; }
+.card.after .notes summary { top: 6px; }
+.extra { margin: 0; font-size: 15px; color: var(--muted); }
+.cards > .extra { padding: 0 18px; }
+
 /* week + month pictures */
 .profile { display: block; width: 100%; height: auto; }
 .profile text { text-anchor: middle; font-family: inherit; }
@@ -113,6 +137,8 @@ h1 { font-size: 30px; line-height: 1.15; font-weight: 700; margin: 0; }
 .profile .wd.on { font-weight: 700; fill: #fff; }
 .profile .drop { stroke: #fff; stroke-opacity: .6; stroke-width: 2; stroke-dasharray: 1 6; stroke-linecap: round; }
 .profile .dots { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 1 8; stroke-linecap: round; }
+.profile .did { fill: none; stroke: #fff3f8; stroke-width: 2.5; }
+.profile .min.warn { fill: var(--warn); }
 
 /* week */
 .focus { margin: 6px 20px 2px; }
@@ -130,8 +156,14 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 .wt { display: flex; align-items: center; gap: 8px; min-height: 22px; }
 .w .t { flex: 1; min-width: 0; font-weight: 600; line-height: 1.2; }
 .w .d { white-space: nowrap; }
-.bar { height: 11px; display: flex; gap: 3px; min-width: 11px; }
-.bar i { border-radius: 5px; }
+.w .d b { font-weight: 700; }
+.bt { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 17px; font-size: 14px; line-height: 17px; font-weight: 600; color: var(--soft); }
+.bt > span:last-child:not(.bar) { white-space: nowrap; }
+.bar { flex: 0 1 auto; max-width: 62%; height: 12px; display: flex; gap: 3px; min-width: 14px; }
+.bar > i { border-radius: 6px; border: 1.5px solid var(--c); overflow: hidden; }
+.bar > i > i { display: block; height: 100%; background: var(--c); }
+.focus.score + .focus { margin-top: 0; }
+.focus.score + .focus h2 { font-size: 17px; color: var(--soft); }
 
 /* month: one column per week, under its point on the climb. The 44, 5 and 5 match COL_LEFT, COL_RIGHT and COL_GAP in app.js. */
 .cols { --u: calc(var(--w) / 390); display: flex; gap: calc(5 * var(--u)); padding-right: calc(5 * var(--u)); }
@@ -147,16 +179,25 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 .cell .ic { width: 19px; height: 19px; }
 .cell.split { padding: 4px 6px 9px; }
 .cell.off { background: #1b2557; color: var(--muted); }
+.cell.todo, .cell.nodata, .cell.missed { color: var(--text); }
+.cell.missed { border: 1.5px dashed var(--c); padding: 4px 4px 5px 5px; }
+.cell.missed i { font-size: 13px; }
+.names .foot { font-size: 12px; }
+.col .foot, .names .foot { height: 30px; display: flex; align-items: center; }
+.col .foot { justify-content: center; font-size: 20px; font-weight: 700; }
 .cell.today { box-shadow: 0 0 0 3px #fff; }
 .six .col { padding: 0 3px 4px; }
 .six .cell { padding-left: 4px; padding-right: 4px; }
 .six .cell b { font-size: 15px; }
 .six .cell i { font-size: 13px; }
+.six .cell.missed i { font-size: 12px; letter-spacing: -.02em; }
 .six .cell .ic { width: 17px; height: 17px; }
 .legend { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 14px; margin: 11px 20px 6px; font-size: 14px; color: var(--soft); }
-.legend b { margin-right: auto; font-size: 16px; font-weight: 600; color: var(--text); }
+.legend b { margin-right: auto; font-size: 17px; font-weight: 700; color: var(--accent); }
 .legend span { display: flex; align-items: center; gap: 6px; }
-.legend i { width: 11px; height: 11px; border-radius: 50%; }
+.legend i { width: 13px; height: 13px; border-radius: 4px; background: #ffc397; }
+.legend i.missed { background: none; border: 1.5px dashed #ffc397; }
+.legend i.todo { background: #ffc3974d; }
 
 /* tabs: a glass bar that floats over the page. Web pages can't use Apple's own Liquid Glass material, so this is
    blur + a thin navy tint (keeps the labels readable) + bright edges where the light would catch. */

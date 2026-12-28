@@ -2,6 +2,7 @@ import { initTabbarHighlight } from './tabbar.js';
 import { isSignedIn, signIn, signOut, rest, SignedOut } from './api.js';
 import { ICONS } from './icons.js';
 import { paintSky } from './sky.js';
+import { compare, weekResult } from './score.js';
 
 // ---------------------------------------------------------------- dates (phone-local)
 const pad = (n) => String(n).padStart(2, '0');
@@ -24,7 +25,7 @@ const SPORTS = {
   swim: 'Swim', bike: 'Bike', run: 'Run', strength: 'Strength', brick: 'Brick', rest: 'Rest', race: 'Race',
 };
 const icon = (sport) => ICONS[sport] ?? '';
-let data = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); // { workouts, settings, focus, syncedAt }
+let data = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); // { workouts, activities, settings, focus, syncedAt }
 let view = 'day';
 let focus = today();
 let syncing = false;
@@ -83,6 +84,32 @@ function dayParts(items) {
   return out;
 }
 const minutes = (items) => items.reduce((a, w) => a + (w.duration_min || 0), 0);
+
+// Planned vs. actual for everything loaded (score.js). Worked out again when the data or the day changes.
+let compared = null; // { data, day, byId, extras }
+function results() {
+  const day = today();
+  if (compared?.data !== data || compared.day !== day) compared = { data, day, ...compare(data?.workouts ?? [], data?.activities ?? [], day) };
+  return compared;
+}
+const resultsOf = (items) => items.map((w) => results().byId.get(w.id)).filter(Boolean);
+// The week that starts on this Sunday.
+function weekOf(sun, map) {
+  return weekResult(resultsOf(Array.from({ length: 7 }, (_, i) => map.get(addDays(sun, i)) ?? []).flat()));
+}
+// Average of all finished weeks that could be scored.
+function overall(map) {
+  const t = today(), suns = new Set([...map.keys()].map(weekStart));
+  const scores = [...suns].filter((s) => addDays(s, 6) < t).map((s) => weekOf(s, map).score).filter((s) => s != null);
+  return scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+}
+const NAMES = { VirtualRide: 'Zwift ride', Ride: 'Ride', Run: 'Run', TrailRun: 'Trail run', VirtualRun: 'Treadmill run', Swim: 'Swim', OpenWaterSwim: 'Open water swim', WeightTraining: 'Strength' };
+const extraLine = (date) => {
+  const list = results().extras.get(date) ?? [];
+  return list.length ? `Extra: ${esc(list.map((a) => `${NAMES[a.type] ?? a.type}, ${dur(Math.round(a.moving_sec / 60)) || '1 min'}`).join('; '))}` : '';
+};
+// "61 of 60 min", "1h 57 of 2h 15"
+const ofPlan = (act, plan, tag = (x) => x) => (plan <= 90 ? `${tag(act)} of ${plan} min` : `${tag(dur(act) || '0 min')} of ${dur(plan)}`);
 const icons = (ps) => ps.map((p) => icon(p.sport)).join('');
 
 // Smooth SVG path through points.
@@ -111,7 +138,7 @@ async function sync(manual = false) {
   if (syncing || !isSignedIn()) return;
   syncing = true; syncError = null; render();
   try {
-    const [workouts, settings, weekly] = await Promise.all([
+    const [workouts, settings, weekly, activities] = await Promise.all([
       rest('workouts?select=*&order=date.asc,sort_order.asc,id.asc'),
       rest('settings?select=race_name,race_date'),
       // Nice-to-have: if it fails, keep the last loaded cues and still sync the plan.
@@ -119,8 +146,13 @@ async function sync(manual = false) {
         if (e instanceof SignedOut) throw e;
         return data?.focus ?? [];
       }),
+      // Completed workouts, same rule.
+      rest('activities?select=date,sport,type,source,moving_sec,avg_hr&is_duplicate=is.false&order=start_local.asc').catch((e) => {
+        if (e instanceof SignedOut) throw e;
+        return data?.activities ?? [];
+      }),
     ]);
-    data = { workouts, settings: settings[0] ?? null, focus: weekly, syncedAt: Date.now() };
+    data = { workouts, activities, settings: settings[0] ?? null, focus: weekly, syncedAt: Date.now() };
     localStorage.setItem(CACHE_KEY, JSON.stringify(data));
   } catch (e) {
     if (e instanceof SignedOut) { data = null; localStorage.removeItem(CACHE_KEY); }
@@ -170,6 +202,8 @@ function nav(label, prev, next, extra = '') {
 
 // `lead` = the day's first workout: its title already sits over the mountain, so the card holds the rest.
 function card(w, lead = false) {
+  const r = results().byId.get(w.id);
+  const settled = r && r.status !== 'todo';
   const editable = navigator.onLine;
   const rest = w.sport === 'rest';
   const title = lead ? '' : `<div class="meta">${icons(parts(w))}<h2>${esc(w.title || 'Rest day')}</h2><span class="dur">${dur(w.duration_min)}</span></div>
@@ -178,11 +212,28 @@ function card(w, lead = false) {
   const body = `${w.targets ? `<div class="targets ${short ? 'big' : ''}">${md(w.targets)}</div>` : ''}
     ${w.details ? `<div class="details">${md(w.details)}</div>` : ''}`;
   if (rest) return title || body.trim() ? `<article class="card">${title}${body}</article>` : '';
-  return `<article class="card noted" data-id="${w.id}">${title}${body}
+  return `${settled ? resultCard(w, r, lead) : ''}<article class="card noted ${settled ? 'after' : ''}" data-id="${w.id}">${settled ? '<p class="plan">The plan</p>' : title}${body}
     <details class="notes" ${w.athlete_notes ? 'open' : ''}><summary>Note</summary>
       <textarea rows="3" aria-label="Note" placeholder="How did it go?" ${editable ? '' : 'disabled'}>${esc(w.athlete_notes)}</textarea>
       <button data-act="notes" ${editable ? '' : 'disabled'}>Save note</button>
     </details></article>`;
+}
+
+// What happened, once a workout is recorded or its day has passed.
+function resultCard(w, r, lead) {
+  const name = lead ? '' : `<p class="which">${icons(parts(w))}${esc(w.title)}</p>`;
+  if (r.status === 'nodata') return `<article class="card result">${name}<h3>No data</h3><p class="why">Nothing has synced for this day, so it isn't scored.</p></article>`;
+  if (r.status === 'missed') return `<article class="card result">${name}<div class="head"><h3 class="warn">Missed</h3><span>Score <b>0</b></span></div></article>`;
+  const meters = r.pieces.map((p) => {
+    const which = r.pieces.length > 1 ? `${SPORTS[p.sport]} ` : '';
+    const label = (s) => { const t = which + s; return t[0].toUpperCase() + t.slice(1); };
+    const pos = (v) => Math.min(Math.max(((v - p.cap + 35) / 70) * 100, 3), 97); // the cap sits in the middle
+    return `<div class="line"><span>${label('time')}</span><b>${ofPlan(p.act, p.plan)}</b></div>
+      <div class="meter time" style="--c:${COLORS[p.sport] ?? COLORS.race}"><i style="width:${Math.min(p.act / (p.plan || 1), 1) * 100}%"></i></div>
+      ${p.hr ? `<div class="line"><span>${label('average heart rate')}</span><b class="${p.over ? 'warn' : ''}">${p.hr}${p.over ? `, ${p.over} over` : p.cap ? ', on target' : ''}</b></div>` : ''}
+      ${p.hr && p.cap ? `<div class="meter hr"><i style="width:50%"></i><u class="${p.over ? 'warn' : ''}" style="left:${pos(p.hr)}%"></u></div><p class="cap">cap ${p.cap}</p>` : ''}`;
+  }).join('');
+  return `<article class="card result">${name}<div class="head"><h3>${ICONS.done}Done</h3><span>Score <b>${r.score}</b></span></div>${meters}</article>`;
 }
 
 // Day view: one tappable line for that day's week.
@@ -199,58 +250,94 @@ function dayView() {
   const label = fmt(focus, { weekday: 'short', month: 'short', day: 'numeric' });
   const back = isToday ? '' : `<button class="link" data-act="go" data-to="${t}">Today</button>`;
   const [w, ...more] = items;
+  const r0 = w && results().byId.get(w.id), done = r0?.status === 'done' ? r0 : null;
+  const extra = extraLine(focus);
   const hero = !w ? '<h2>Nothing planned</h2>' : `
     <div class="kind">${icons(parts(w))}${w.sport === 'rest' ? 'Rest' : esc(w.intensity ? w.intensity[0].toUpperCase() + w.intensity.slice(1) : SPORTS[w.sport])}</div>
     <h2 class="${(w.title || '').length > 17 ? 'long' : ''}">${esc(w.title || 'Rest day')}</h2>
-    ${w.duration_min ? `<p>${dur(w.duration_min)}${w.sport === 'brick' && w.run_min ? ` <span>${dur(w.duration_min - w.run_min)} ride, ${dur(w.run_min)} run</span>` : ''}</p>` : ''}`;
+    ${w.duration_min ? `<p>${done ? ofPlan(done.act, done.plan) : dur(w.duration_min)}${w.sport === 'brick' && !done && w.run_min ? ` <span>${dur(w.duration_min - w.run_min)} ride, ${dur(w.run_min)} run</span>` : ''}</p>` : ''}`;
   return header(title) + `<div class="pane">${nav(label, addDays(focus, -1), addDays(focus, 1), back)}
     <section class="hero">${hero}</section>
-    <section class="cards">${w ? card(w, true) : ''}${more.map((x) => card(x)).join('')}${cueLine(focus)}</section></div>`;
+    <section class="cards">${w ? card(w, true) : ''}${more.map((x) => card(x)).join('')}${extra ? `<p class="extra">${extra}</p>` : ''}${cueLine(focus)}</section></div>`;
 }
 
+// How a day turned out: 'done', 'todo', 'missed', 'nodata', or null when nothing was planned.
+function dayStatus(items) {
+  const all = resultsOf(items).map((r) => r.status);
+  return ['done', 'todo', 'missed', 'nodata'].find((x) => all.includes(x)) ?? null;
+}
+const actual = (items) => resultsOf(items).reduce((a, r) => a + r.act, 0);
+
 // Trail profile: one summit per training day, height = minutes, marker = sport (ring = split day).
+// The hills and the solid line are what happened, or the plan where nothing has yet; the dotted line is the plan.
+// Filled marker = done, outlined = to do, dashed = missed or no data.
 function trail(days, t) {
   const W = 390, B = 182, n = days.length, s = W / n;
-  const top = Math.max(100, ...days.map((d) => d.min));
-  const y = days.map((d) => (d.min ? B - 30 - (d.min / top) * 95 : B - 24));
-  const pts = [[0, B - 22]]; // every week starts and ends in the same valley, so two weeks meet while swiping
-  days.forEach((d, i) => {
-    pts.push([(i + 0.5) * s, y[i]]);
-    if (i < n - 1) pts.push([(i + 1) * s, B - 20 - (Math.min(d.min, days[i + 1].min) / top) * 38]);
-  });
-  pts.push([W, B - 22]);
-  const line = curve(pts);
+  const top = Math.max(100, ...days.map((d) => Math.max(d.min, d.shown)));
+  const line = (key) => {
+    const pts = [[0, B - 22]]; // every week starts and ends in the same valley, so two weeks meet while swiping
+    days.forEach((d, i) => {
+      pts.push([(i + 0.5) * s, d[key] ? B - 30 - (d[key] / top) * 95 : B - 24]);
+      if (i < n - 1) pts.push([(i + 1) * s, B - 20 - (Math.min(d[key], days[i + 1][key]) / top) * 38]);
+    });
+    return curve([...pts, [W, B - 22]]);
+  };
+  const hills = line('shown');
+  // Solid up to the last day that is decided, except over days without data.
+  const last = days.findLastIndex((d) => d.status === 'done' || d.status === 'missed');
+  const solid = days.map((d, i) => (i <= last && d.status !== 'nodata' ? `<rect x="${i * s - 0.5}" width="${s + 1}" height="200"/>` : '')).join('');
   const marker = (d, i) => {
     if (!d.min) return '';
-    const cx = (i + 0.5) * s, cy = y[i];
-    const main = [...d.parts].sort((a, b) => b.min - a.min)[0];
-    const real = d.parts.filter((p) => p.min > 0);
+    const done = d.status === 'done', gone = d.status === 'missed' || d.status === 'nodata';
+    const high = d.status === 'missed' ? d.min : d.shown; // a missed day is marked where it should have been
+    const cx = (i + 0.5) * s, cy = B - 30 - (high / top) * 95;
+    const ps = done ? d.did : d.parts;
+    const main = [...ps].sort((a, b) => b.min - a.min)[0];
+    const real = gone ? [] : ps.filter((p) => p.min > 0);
     let ring = '';
     if (real.length > 1) {
       const R = 21, L = 2 * Math.PI * R, gap = 3;
       let at = 0;
       // Smallest part first so it starts at the top right.
       ring = [...real].sort((a, b) => a.min - b.min).map((p) => {
-        const len = (p.min / d.min) * L;
+        const len = (p.min / real.reduce((a, x) => a + x.min, 0)) * L;
         const seg = `<circle cx="${cx}" cy="${cy}" r="${R}" stroke="${COLORS[p.sport]}" stroke-dasharray="${Math.max(len - gap, 2)} ${L}" stroke-dashoffset="${-at}"/>`;
         at += len;
         return seg;
       }).join('');
       ring = `<circle cx="${cx}" cy="${cy}" r="25" fill="${INK}"/><g fill="none" stroke-width="5" transform="rotate(-60 ${cx} ${cy})">${ring}</g>`;
     }
-    const lift = ring ? 33 : 28;
-    return `${ring || `<circle cx="${cx}" cy="${cy}" r="22" fill="${INK}"/>`}
-      <circle cx="${cx}" cy="${cy}" r="${ring ? 15.5 : 19}" fill="${COLORS[main.sport]}"/>
-      <g transform="translate(${cx - 10} ${cy - 10})" color="${INK}">${icon(main.sport).replace('<svg ', '<svg width="20" height="20" ')}</g>
-      <text x="${cx}" y="${cy - lift}" class="min">${d.min}</text>`;
+    const lift = ring ? 33 : 28, c = COLORS[main.sport], r = ring ? 15.5 : 19;
+    return `${ring || (gone ? '' : `<circle cx="${cx}" cy="${cy}" r="22" fill="${INK}"/>`)}
+      <circle cx="${cx}" cy="${cy}" r="${done ? r : r - 1}" ${done ? `fill="${c}"` : `fill="${INK}" fill-opacity="${gone ? 0.6 : 1}" ${ring ? '' : `stroke="${c}" stroke-width="2" ${gone ? 'stroke-dasharray="4 4"' : ''}`}`}/>
+      <g transform="translate(${cx - 10} ${cy - 10})" color="${done ? INK : c}">${icon(main.sport).replace('<svg ', '<svg width="20" height="20" ')}</g>
+      <text x="${cx}" y="${cy - lift}" class="min ${d.status === 'missed' ? 'warn' : ''}">${d.status === 'missed' ? 0 : d.status === 'nodata' ? '–' : d.shown}</text>`;
   };
   return `<svg class="profile" viewBox="0 0 390 200" aria-hidden="true">
-    <defs><linearGradient id="hill" gradientUnits="userSpaceOnUse" x1="0" y1="57" x2="0" y2="186"><stop offset="0" stop-color="var(--week-hill)"/><stop offset="1" stop-color="${INK}"/></linearGradient></defs>
+    <defs><linearGradient id="hill" gradientUnits="userSpaceOnUse" x1="0" y1="57" x2="0" y2="186"><stop offset="0" stop-color="var(--week-hill)"/><stop offset="1" stop-color="${INK}"/></linearGradient>
+      <clipPath id="did${days[0].date}">${solid}</clipPath></defs>
     <path d="M0 96C35 96 70 116 112 102C160 84 190 112 232 90C280 68 340 96 390 96V194H0Z" fill="var(--far)" opacity=".55"/>
-    <path d="${line}V${B + 4}H0Z" fill="url(#hill)"/><rect y="${B - 6}" width="390" height="30" fill="${INK}"/>
-    <path d="${line}" class="dots"/>
+    <path d="${hills}V${B + 4}H0Z" fill="url(#hill)"/><rect y="${B - 6}" width="390" height="30" fill="${INK}"/>
+    <path d="${line('min')}" class="dots"/>
+    ${solid ? `<path d="${hills}" class="did" clip-path="url(#did${days[0].date})"/>` : ''}
     ${days.map(marker).join('')}
     ${days.map((d, i) => `<text x="${(i + 0.5) * s}" y="${B + 13}" class="wd ${d.date === t ? 'on' : ''}">${fmt(d.date, { weekday: 'short' })}</text>`).join('')}</svg>`;
+}
+
+// A workout's bar in the week list: the outline is the plan, the filled part is what was done.
+function bar(w, r, top) {
+  const ps = r ? r.pieces : parts(w).map((p) => ({ ...p, plan: p.min, act: 0 }));
+  return `<span class="bar" style="width:${(w.duration_min / top) * 100}%">${ps.filter((p) => p.plan > 0).map((p) =>
+    `<i style="flex:${p.plan} 0 0;--c:${COLORS[p.sport]}"><i style="width:${Math.min(p.act / p.plan, 1) * 100}%"></i></i>`).join('')}</span>`;
+}
+function note(r) {
+  if (!r || r.status === 'todo') return '';
+  if (r.status === 'missed') return '<span class="warn">Missed</span>';
+  if (r.status === 'nodata') return '<span>No data</span>';
+  const p = [...r.pieces].filter((x) => x.hr).sort((a, b) => b.over - a.over)[0]; // for a brick, the part that was furthest over
+  if (!p) return '';
+  const which = r.pieces.length > 1 ? `${SPORTS[p.sport]} HR` : 'HR';
+  return p.over ? `<span class="warn">${which} ${p.hr}, ${p.over} over</span>` : `<span>${which} ${p.hr}${p.cap ? ', on target' : ''}</span>`;
 }
 
 function weekView() {
@@ -260,31 +347,39 @@ function weekView() {
   let days = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(sun, i);
     const items = map.get(date) ?? [];
-    return { date, items, min: minutes(items), parts: dayParts(items) };
+    const min = minutes(items), status = dayStatus(items);
+    const did = resultsOf(items).flatMap((r) => r.pieces).map((p) => ({ sport: p.sport, min: p.act }));
+    return { date, items, min, status, did, shown: status === 'done' ? actual(items) : status === 'missed' ? 0 : min, parts: dayParts(items), extra: extraLine(date) };
   });
-  // Sunday is always off: show it only when something is planned.
-  if (!days[0].parts.length) days = days.slice(1);
+  // Sunday is always off: show it only when something is planned or was done.
+  if (!days[0].parts.length && !days[0].extra) days = days.slice(1);
   const top = Math.max(100, ...days.flatMap((d) => d.items.map((w) => w.duration_min || 0)));
   const row = (d) => {
     const lines = d.items.length ? d.items.map((w) => {
-      const ps = parts(w);
-      const hard = w.intensity === 'hard' ? 'Hard, ' : '';
-      return `<span class="w"><span class="wt">${icons(ps)}<span class="t">${esc(w.title || 'Rest day')}</span><span class="d">${hard}${dur(w.duration_min)}</span></span>
-        ${w.duration_min ? `<span class="bar" style="width:${(w.duration_min / top) * 100}%">${ps.filter((p) => p.min > 0).map((p) => `<i style="flex:${p.min} 0 0;background:${COLORS[p.sport]}"></i>`).join('')}</span>` : ''}</span>`;
+      const ps = parts(w), r = results().byId.get(w.id);
+      const time = r && r.status !== 'todo' && r.status !== 'nodata' ? ofPlan(r.act, r.plan, (x) => `<b>${x}</b>`) : `${w.intensity === 'hard' ? 'Hard, ' : ''}${dur(w.duration_min)}`;
+      return `<span class="w"><span class="wt">${icons(ps)}<span class="t">${esc(w.title || 'Rest day')}</span><span class="d">${time}</span></span>
+        ${w.duration_min ? `<span class="bt">${bar(w, r, top)}${note(r)}</span>` : ''}</span>`;
     }).join('') : '<span class="w muted">Nothing planned</span>';
     return `<button class="row" data-act="day" data-d="${d.date}">
-      <span class="dl">${fmt(d.date, { weekday: 'short' })}<b class="${d.date === t ? 'on' : ''}">${parse(d.date).getDate()}</b></span><span class="ws">${lines}</span></button>`;
+      <span class="dl">${fmt(d.date, { weekday: 'short' })}<b class="${d.date === t ? 'on' : ''}">${parse(d.date).getDate()}</b></span><span class="ws">${lines}${d.extra ? `<span class="extra">${d.extra}</span>` : ''}</span></button>`;
   };
   const last = days[days.length - 1].date;
   const label = `${fmt(days[0].date, { month: 'short', day: 'numeric' })} – ${fmt(last, { month: 'short', day: 'numeric' })}`;
   const back = sun === weekStart(t) ? '' : `<button class="link" data-act="go" data-to="${t}">This week</button>`;
   const f = focusFor(sun);
   const total = days.reduce((a, d) => a + d.min, 0);
+  const wk = weekOf(sun, map);
+  const sums = wk.started ? `${hours(wk.act).replace(' h', '')} of ${hours(wk.plan)}` : hours(total);
+  // Once the week is under way its score leads, and the cue keeps the line below.
+  const line = wk.started ? `<div class="focus score"><h2>${wk.score == null ? 'Not scored yet' : `${wk.over ? 'Score' : 'Score so far'} ${wk.score}`}</h2><span>${sums}</span></div>` : '';
+  const right = wk.started ? '' : `<span>${sums}</span>`;
   return header('Week') + '<div class="pane">' + nav(label, addDays(sun, -7), addDays(sun, 7), back)
     + trail(days, t)
+    + line
     + (f?.details
-      ? `<details class="focus"><summary><h2>${esc(f.cue)}</h2><span>${hours(total)}</span></summary><div class="details">${md(f.details)}</div></details>`
-      : `<div class="focus"><h2>${f ? esc(f.cue) : 'Planned'}</h2><span>${hours(total)}</span></div>`)
+      ? `<details class="focus"><summary><h2>${esc(f.cue)}</h2>${right}</summary><div class="details">${md(f.details)}</div></details>`
+      : f || !line ? `<div class="focus"><h2>${f ? esc(f.cue) : 'Planned'}</h2>${right}</div>` : '')
     + `<section class="week">${days.map(row).join('')}</section></div>`;
 }
 
@@ -305,7 +400,8 @@ function monthWeeks(f, map) {
 }
 
 // Month climb: one point per week, height = planned hours, always on a scale of 0 to WEEK_MAX hours,
-// so a week is just as high in every month. `before` and `after` ({ min, n }: hours, and
+// so a week is just as high in every month. Finished weeks show the hours done, with a filled point and a solid line, and the
+// plan dotted over them; weeks to come show the plan. `before` and `after` ({ min, plan, known, n }: hours, and
 // how many weeks that month shows) are what the line runs on to past each edge; side by side while swiping,
 // two months must meet there (see monthView). The hills behind start and end at one height for the same reason.
 const WEEK_MAX = 15; // the plan's weekly limit (CLAUDE.md)
@@ -314,11 +410,17 @@ function climb(weeks, before, after) {
   const real = weeks.map((w) => w.min).filter(Boolean);
   const lo = Math.min(...real), hi = Math.max(...real);
   const high = (min) => B - 14 - Math.min(min / 60 / WEEK_MAX, 1) * 112;
-  const y = weeks.map((w) => high(w.min));
+  const y = weeks.map((w) => high(w.min)), top = weeks.map((w) => Math.min(high(w.min), high(w.plan)));
   const x = (i) => colX(i, n);
   // The neighbors sit where their own month draws them, one page over, so both pages draw the same curve across the edge.
   const from = colX(before.n - 1, before.n) - 390, to = colX(0, after.n) + 390;
-  const line = curve([[from, high(before.min)], ...weeks.map((_, i) => [x(i), y[i]]), [to, high(after.min)]], 0.45);
+  const all = [{ ...before, x: from }, ...weeks.map((w, i) => ({ ...w, x: x(i) })), { ...after, x: to }];
+  const line = curve(all.map((w) => [w.x, high(w.min)]), 0.45);
+  // One piece per pair of weeks: solid between two finished ones, dotted where it is still the plan.
+  const steps = all.slice(1).map((w, i) => {
+    const v = all[i], plan = curve([[v.x, high(v.plan)], [w.x, high(w.plan)]], 0.45), did = curve([[v.x, high(v.min)], [w.x, high(w.min)]], 0.45);
+    return v.known && w.known ? `<path d="${did}" class="did"/>${v.plan !== v.min || w.plan !== w.min ? `<path d="${plan}" class="dots"/>` : ''}` : `<path d="${did}" class="dots"/>`;
+  }).join('');
   const head = (w, i) => `<path d="M${x(i) - c} 200V${B + 8}q0 -12 12 -12H${x(i) + c - 12}q12 0 12 12V200Z" fill="#fff" fill-opacity="${w.now ? 0.2 : 0.08}"/>
     ${w.min ? `<path d="M${x(i)} ${y[i] + 13}V${B - 7}" class="drop"/>` : ''}`;
   return `<svg class="profile" viewBox="0 0 390 200" role="img" aria-label="Planned hours by week">
@@ -326,22 +428,23 @@ function climb(weeks, before, after) {
     <path d="M0 104C40 104 80 122 140 92C190 66 230 82 270 62C310 44 340 104 390 104V180H0Z" fill="var(--far)" opacity=".45"/>
     <path d="${line}V${B}H${from}Z" fill="url(#hm)"/><rect y="${B - 4}" width="390" height="40" fill="${INK}"/>
     ${weeks.map(head).join('')}
-    <path d="${line}" fill="none" stroke="#fff3f8" stroke-width="2.5"/>
-    ${weeks.map((w, i) => (w.min ? `<circle cx="${x(i)}" cy="${y[i]}" r="7" fill="#fff"/><text x="${x(i)}" y="${y[i] - 16}" class="min ${w.min === hi && hi > lo ? 'peak' : ''}">${(w.min / 60).toFixed(1)} h</text>` : '')
+    ${steps}
+    ${weeks.map((w, i) => (w.min || w.known ? `<circle cx="${x(i)}" cy="${y[i]}" ${w.known ? 'r="7" fill="#fff"' : `r="6" fill="${INK}" stroke="#fff" stroke-width="2"`}/><text x="${x(i)}" y="${top[i] - 16}" class="min ${w.min === hi && hi > lo ? 'peak' : ''}">${(w.min / 60).toFixed(1)} h</text>` : '')
       + `<text x="${x(i)}" y="${B + 17}" class="wd ${w.now ? 'on' : ''}">${fmt(w.days[0], { month: 'short', day: 'numeric' })}</text>`).join('')}</svg>`;
 }
 
 // A calendar block, split top to bottom by time when the day has more than one sport.
-function blockColor(ps) {
+function blockColor(ps, faint = false) {
+  const COLOR = (sport) => COLORS[sport] + (faint ? '4d' : '');
   const real = ps.filter((p) => p.min > 0);
-  if (real.length < 2) return COLORS[ps[0].sport];
+  if (real.length < 2) return COLOR(ps[0].sport);
   const total = real.reduce((a, p) => a + p.min, 0);
   const gap = Math.min(...real.map((p) => p.min)) / total < 0.25 ? 1.5 : 0; // line above a thin strip only
   let at = 0;
   const stops = real.flatMap((p, i) => {
     const from = at; at += (p.min / total) * 100;
     const end = i < real.length - 1 ? at - gap : 100;
-    return [`${COLORS[p.sport]} ${i ? from + gap : 0}%`, `${COLORS[p.sport]} ${end}%`, ...(i < real.length - 1 ? [`${INK} ${end}%`, `${INK} ${at + gap}%`] : [])];
+    return [`${COLOR(p.sport)} ${i ? from + gap : 0}%`, `${COLOR(p.sport)} ${end}%`, ...(i < real.length - 1 ? [`${INK} ${end}%`, `${INK} ${at + gap}%`] : [])];
   });
   return `linear-gradient(${stops.join(',')})`;
 }
@@ -353,29 +456,33 @@ function monthView() {
   const t = today();
   const { starts, sunday } = monthWeeks(f, map);
   const weekMin = (start) => Array.from({ length: 7 }, (_, i) => minutes(map.get(addDays(start, i)) ?? [])).reduce((a, b) => a + b, 0);
+  // A finished week counts the hours done; any other, the hours planned.
+  const weekly = (d) => { const wk = weekOf(d, map), plan = weekMin(d), known = wk.over && wk.score != null; return { plan, known, min: known ? wk.act : plan, score: known ? wk.score : null }; };
   const weeks = starts.map((d) => ({
-    min: weekMin(d), now: d === weekStart(t), days: Array.from({ length: 7 }, (_, i) => addDays(d, i)).slice(sunday ? 0 : 1),
+    ...weekly(d), now: d === weekStart(t), days: Array.from({ length: 7 }, (_, i) => addDays(d, i)).slice(sunday ? 0 : 1),
   }));
   const short = (m) => (m < 60 ? `${m}m` : dur(m));
   const block = (d) => {
     const items = map.get(d) ?? [];
-    const min = minutes(items);
+    const min = minutes(items), status = dayStatus(items), did = actual(items);
     const ps = dayParts(items);
     const main = [...ps].sort((a, b) => b.min - a.min)[0];
-    const label = `${fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}: ${items.map((w) => w.title).join(', ') || 'nothing planned'}${min ? `, ${dur(min)}` : ''}`;
-    return `<button class="cell ${main ? '' : 'off'} ${ps.filter((p) => p.min > 0).length > 1 ? 'split' : ''} ${d === t ? 'today' : ''}" aria-label="${esc(label)}" data-act="day" data-d="${d}"
-      ${main ? `style="background:${blockColor(ps)}"` : ''}><span><b>${parse(d).getDate()}</b>${main ? icon(main.sport) : items.length ? icon('rest') : ''}</span>${min ? `<i>${short(min)}</i>` : ''}</button>`;
+    const how = { done: `, done ${dur(did)}`, missed: ', missed', nodata: ', no data' }[status] ?? '';
+    const label = `${fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}: ${items.map((w) => w.title).join(', ') || 'nothing planned'}${min ? `, ${dur(min)}` : ''}${how}`;
+    const look = !main ? '' : status === 'missed' ? `style="--c:${COLORS[main.sport]}"` : `style="background:${blockColor(ps, status !== 'done')}"`;
+    return `<button class="cell ${main ? status ?? '' : 'off'} ${ps.filter((p) => p.min > 0).length > 1 && status !== 'missed' ? 'split' : ''} ${d === t ? 'today' : ''}" aria-label="${esc(label)}" data-act="day" data-d="${d}"
+      ${look}><span><b>${parse(d).getDate()}</b>${main ? icon(main.sport) : items.length ? icon('rest') : ''}</span>${min ? `<i>${status === 'missed' ? 'Missed' : short(status === 'done' ? did : min)}</i>` : ''}</button>`;
   };
-  const inMonth = [...map].filter(([d]) => d >= f && d < addMonths(f, 1)).flatMap(([, items]) => items);
-  const seen = new Set(dayParts(inMonth).map((p) => p.sport));
-  const edge = (m, last) => { const w = monthWeeks(m, map).starts; return { min: weekMin(w[last ? w.length - 1 : 0]), n: w.length }; };
+  const edge = (m, last) => { const w = monthWeeks(m, map).starts; return { ...weekly(w[last ? w.length - 1 : 0]), n: w.length }; };
   const back = f === addMonths(t, 0) ? '' : `<button class="link" data-act="go" data-to="${t}">This month</button>`;
-  const legend = Object.keys(COLORS).filter((k) => ['swim', 'bike', 'run'].includes(k) || seen.has(k));
+  const begun = starts[0] <= t && weeks.some((w) => w.plan); // months ahead have no scores to show
+  const all = overall(map);
+  const key = (kind, name) => `<span><i class="${kind}"></i>${name}</span>`;
   return header('Month') + '<div class="pane">' + nav(fmt(f, { month: 'long', year: 'numeric' }), addMonths(f, -1), addMonths(f, 1), back)
     + climb(weeks, edge(addMonths(f, -1), true), edge(addMonths(f, 1), false))
-    + `<section class="cols ${weeks.length > 5 ? 'six' : ''}"><div class="names" aria-hidden="true">${weeks[0].days.map((d) => `<span>${fmt(d, { weekday: 'short' })}</span>`).join('')}</div>`
-    + `${weeks.map((w) => `<div class="col ${w.now ? 'now' : ''}">${w.days.map(block).join('')}</div>`).join('')}</section>`
-    + `<div class="legend"><b>${hours(minutes(inMonth))}</b>${legend.map((k) => `<span><i style="background:${COLORS[k]}"></i>${SPORTS[k]}</span>`).join('')}</div></div>`;
+    + `<section class="cols ${weeks.length > 5 ? 'six' : ''}"><div class="names" aria-hidden="true">${weeks[0].days.map((d) => `<span>${fmt(d, { weekday: 'short' })}</span>`).join('')}${begun ? '<span class="foot">Score</span>' : ''}</div>`
+    + `${weeks.map((w) => `<div class="col ${w.now ? 'now' : ''}">${w.days.map(block).join('')}${begun ? `<span class="foot">${w.score ?? '–'}</span>` : ''}</div>`).join('')}</section>`
+    + `<div class="legend"><b>${all == null ? 'No score yet' : `Overall ${all}`}</b>${key('done', 'Done')}${key('missed', 'Missed')}${key('todo', 'To do')}</div></div>`;
 }
 
 function loginView() {
