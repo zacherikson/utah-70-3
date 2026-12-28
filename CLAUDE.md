@@ -4,9 +4,9 @@ Static PWA (no build) on GitHub Pages + Supabase (Postgres + Auth). The plan liv
 Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or personal details in this repo.
 
 ## Files
-- `index.html`, `app.js` (UI), `api.js` (auth + REST via `fetch`), `icons.js` (inline SVG icons), `tabbar.js` (draggable tab pill; touch handling from Framework7, MIT), `styles.css`, `sw.js` (app-shell cache), `config.js` (URL + publishable key only)
+- `index.html`, `app.js` (UI), `api.js` (auth + REST via `fetch`), `icons.js` (inline SVG icons), `sky.js` (which sky shows, from the calculated sunrise and sunset at Timpanogos), `tabbar.js` (draggable tab pill; touch handling from Framework7, MIT), `styles.css`, `sw.js` (app-shell cache), `config.js` (URL + publishable key only)
 - `supabase/migrations/` — schema history; add a new file for every schema change and apply it with `apply_migration`
-- `timp.webp` (Mount Timpanogos background, made by the athlete with ChatGPT; `icons/` are a square crop of it), `fonts/` (Figtree, SIL OFL)
+- `timp.webp` (Mount Timpanogos background, made by the athlete with ChatGPT; `icons/` are a square crop of it) is the sunset sky; `timp-dawn.webp`, `timp-midday.webp` and `timp-night.webp` are recolored from it and must line up with it exactly, `fonts/` (Figtree, SIL OFL)
 - Sport colors: `COLORS` in `app.js`. Page colors: variables in `styles.css`. Keep both matched to `timp.webp`.
 - The app's weeks run **Sunday to Saturday**, so on Sunday it shows the week ahead. Week and month views hide Sunday unless something other than rest is planned.
   Month view is one column per week, each under its point on the hours chart (`COL_*` in `app.js` and `.cols` in `styles.css` share the same numbers).

@@ -27,8 +27,15 @@ body {
 /* Behind everything, from the very top of the screen; app.js moves it with the scroller. */
 #sky { position: absolute; top: 0; left: 50%; width: var(--w); height: calc(var(--w) * 1.5); margin-left: calc(var(--w) / -2);
   will-change: transform; }
-#sky.photo { background: url(./timp.webp) 0 var(--up) / 100% auto no-repeat; }
-#sky.plain { height: calc(var(--safe) + 80px + var(--w) * .47); background: linear-gradient(#19327c, #4b4eab 42%, #a066ba 74%, #ee80ab); }
+/* One layer per time of day, faded into each other by sky.js: the photo in the day view, its sky colors in week and month. */
+#sky i { position: absolute; inset: 0; background: var(--photo) 0 var(--up) / 100% auto no-repeat; }
+#sky i[hidden] { display: none; }
+#sky.plain { height: calc(var(--safe) + 80px + var(--w) * .47); }
+#sky.plain i { background: linear-gradient(var(--plain)); }
+[data-sky=night] { --photo: url(./timp-night.webp); --plain: #070d2c, #0d1640 42%, #18245a 74%, #2a3a78; }
+[data-sky=dawn] { --photo: url(./timp-dawn.webp); --plain: #15245c, #45568f 42%, #8a7ba6 74%, #eaa88f; }
+[data-sky=midday] { --photo: url(./timp-midday.webp); --plain: #1a4f9f, #2a69b8 42%, #4585ca 74%, #86b8e4; }
+[data-sky=sunset] { --photo: url(./timp.webp); --plain: #19327c, #4b4eab 42%, #a066ba 74%, #ee80ab; }
 #app { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 /* Keep the scroller below the status bar so no text scrolls under the clock. */
@@ -57,6 +64,7 @@ h1 { font-size: 30px; line-height: 1.15; font-weight: 700; margin: 0; }
 .top .ask .ic { width: 26px; height: 26px; }
 .nav { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px; height: 48px; }
 .nav > button { font-size: 30px; line-height: 1; width: 44px; height: 44px; }
+.nav .link { color: #ffe3ee; }  /* readable on the midday sky */
 .nav .label { display: flex; flex-direction: column; align-items: center; font-size: 17px; line-height: 1.25; font-weight: 600; }
 
 /* day */
@@ -204,6 +212,6 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
                 indicator, and the sky fades into the navy status bar. */
 .short-vp { --gap: 4px; }
 .below-bar { --gap: max(28px, env(safe-area-inset-bottom)); }
-.below-bar #sky::before { content: ""; position: absolute; inset: 0 0 auto; height: 110px; background: linear-gradient(var(--bg), #101a4600); }
+.below-bar #sky::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 110px; background: linear-gradient(var(--bg), #101a4600); }
 @media (max-height: 700px) { .hero { min-height: 0; padding-bottom: 28vh; } }
 @media (prefers-reduced-motion: reduce) { #toast, .settle .wrap, .settle #sky, .settle #ptr { transition: none; } #ptr.busy .glow { animation: none; stroke-dasharray: 1; } }

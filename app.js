@@ -1,6 +1,7 @@
 import { initTabbarHighlight } from './tabbar.js';
 import { isSignedIn, signIn, signOut, rest, SignedOut } from './api.js';
 import { ICONS } from './icons.js';
+import { paintSky } from './sky.js';
 
 // ---------------------------------------------------------------- dates (phone-local)
 const pad = (n) => String(n).padStart(2, '0');
@@ -244,8 +245,8 @@ function trail(days, t) {
       <text x="${cx}" y="${cy - lift}" class="min">${d.min}</text>`;
   };
   return `<svg class="profile" viewBox="0 0 390 200" aria-hidden="true">
-    <defs><linearGradient id="hill" gradientUnits="userSpaceOnUse" x1="0" y1="57" x2="0" y2="186"><stop offset="0" stop-color="#7a5bb8"/><stop offset="1" stop-color="${INK}"/></linearGradient></defs>
-    <path d="M0 96C35 96 70 116 112 102C160 84 190 112 232 90C280 68 340 96 390 96V194H0Z" fill="#8a5cb0" opacity=".55"/>
+    <defs><linearGradient id="hill" gradientUnits="userSpaceOnUse" x1="0" y1="57" x2="0" y2="186"><stop offset="0" stop-color="var(--week-hill)"/><stop offset="1" stop-color="${INK}"/></linearGradient></defs>
+    <path d="M0 96C35 96 70 116 112 102C160 84 190 112 232 90C280 68 340 96 390 96V194H0Z" fill="var(--far)" opacity=".55"/>
     <path d="${line}V${B + 4}H0Z" fill="url(#hill)"/><rect y="${B - 6}" width="390" height="30" fill="${INK}"/>
     <path d="${line}" class="dots"/>
     ${days.map(marker).join('')}
@@ -321,8 +322,8 @@ function climb(weeks, before, after) {
   const head = (w, i) => `<path d="M${x(i) - c} 200V${B + 8}q0 -12 12 -12H${x(i) + c - 12}q12 0 12 12V200Z" fill="#fff" fill-opacity="${w.now ? 0.2 : 0.08}"/>
     ${w.min ? `<path d="M${x(i)} ${y[i] + 13}V${B - 7}" class="drop"/>` : ''}`;
   return `<svg class="profile" viewBox="0 0 390 200" role="img" aria-label="Planned hours by week">
-    <defs><linearGradient id="hm" gradientUnits="userSpaceOnUse" x1="0" y1="50" x2="0" y2="172"><stop offset="0" stop-color="#8a62c0"/><stop offset="1" stop-color="#3b377f"/></linearGradient></defs>
-    <path d="M0 104C40 104 80 122 140 92C190 66 230 82 270 62C310 44 340 104 390 104V180H0Z" fill="#8a5cb0" opacity=".45"/>
+    <defs><linearGradient id="hm" gradientUnits="userSpaceOnUse" x1="0" y1="50" x2="0" y2="172"><stop offset="0" stop-color="var(--month-hill)"/><stop offset="1" stop-color="#3b377f"/></linearGradient></defs>
+    <path d="M0 104C40 104 80 122 140 92C190 66 230 82 270 62C310 44 340 104 390 104V180H0Z" fill="var(--far)" opacity=".45"/>
     <path d="${line}V${B}H${from}Z" fill="url(#hm)"/><rect y="${B - 4}" width="390" height="40" fill="${INK}"/>
     ${weeks.map(head).join('')}
     <path d="${line}" fill="none" stroke="#fff3f8" stroke-width="2.5"/>
@@ -395,6 +396,7 @@ function render() {
   const signedIn = isSignedIn();
   $tabs.hidden = !signedIn;
   $sky.className = signedIn && view !== 'day' ? 'plain' : 'photo';
+  paintSky($sky);
   if (!signedIn) {
     if (!document.getElementById('login')) $app.innerHTML = `<div class="wrap">${loginView()}</div>`;
     return;
@@ -737,3 +739,4 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 
 render();
 sync();
+setInterval(() => { if (document.visibilityState === 'visible') paintSky($sky); }, 60e3); // the sky moves on while the app stays open
