@@ -1,4 +1,4 @@
-import { initTabbarHighlight } from './tabbar.js';
+import { initTabbarHighlight, placeHighlight } from './tabbar.js';
 import { isSignedIn, signIn, signOut, rest, SignedOut } from './api.js';
 import { ICONS } from './icons.js';
 
@@ -395,7 +395,7 @@ function render() {
     const on = b.dataset.view === view;
     b.classList.toggle('tab-link-active', on);
     b.setAttribute('aria-pressed', on);
-    if (on && !$pill.classList.contains('tab-link-highlight-pressed')) $pill.style.transform = `translateX(${i * 100}%)`;
+    if (on && !$pill.classList.contains('tab-link-highlight-pressed')) placeHighlight($pill, i);
   });
 }
 

@@ -148,17 +148,25 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
   -webkit-backdrop-filter: saturate(1.8) blur(16px); backdrop-filter: saturate(1.8) blur(16px);
   box-shadow: 0 10px 30px #060b2673, 0 2px 6px #060b2640, inset 0 0 0 1px #ffffff24, inset 1px 1px 0 #ffffff73, inset -1px -1px 0 #ffffff40; }
 #tabs[hidden] { display: none; }
-#tabs .toolbar-pane { position: relative; height: 100%; border-radius: inherit; display: grid; grid-template-columns: repeat(3, 1fr); }
-#tabs button { position: relative; border-radius: 24px; font-weight: 600; color: var(--soft); }
-#tabs button.tab-link-active { color: #fff; font-weight: 700; }
-/* The pill: tabbar.js moves it; its two faces (at rest, held) cross-fade and grow inside it. */
-.tab-link-highlight { position: absolute; left: 0; top: 0; width: calc(100% / 3); height: 100%; border-radius: inherit; transition: transform .3s; }
+#tabs .toolbar-pane { position: relative; height: 100%; border-radius: inherit; }
+.tab-links, .lens-row { display: grid; grid-template-columns: repeat(3, 1fr); height: 100%; font-weight: 600; }
+.tab-links { --hole: #000 var(--from, 0%), #0000 var(--from, 0%), #0000 var(--to, 0%), #000 var(--to, 0%);
+  -webkit-mask-image: linear-gradient(90deg, var(--hole)); mask-image: linear-gradient(90deg, var(--hole)); }
+.tab-links button { border-radius: 24px; color: var(--soft); }
+/* The pill: tabbar.js moves it; its two faces (at rest, held) cross-fade and grow inside it, and so does the lens. */
+.tab-link-highlight { position: absolute; left: 0; top: 0; width: calc(100% / 3); height: 100%; border-radius: inherit; pointer-events: none; transition: transform .3s; }
 .tab-link-highlight::before, .tab-link-highlight::after { content: ""; position: absolute; inset: 4px; border-radius: inherit; transition: scale .3s, opacity .3s; }
 .tab-link-highlight::before { background: linear-gradient(#ffffff47, #ffffff29); box-shadow: inset 0 0 0 1px #ffffff1f, inset 1px 1px 0 #ffffff80, inset -1px -1px 0 #ffffff4d; }
 .tab-link-highlight::after { opacity: 0; background: #ffffff1f; box-shadow: 0 6px 18px #060b2659, inset 0 0 0 1px #ffffff40, inset 1px 1px 1px #ffffffb3, inset -1px -1px 1px #ffffff80, inset 0 0 14px #ffffff2e; }
-.tab-link-highlight-pressed { transition-duration: .12s; }
+/* The lens: a bright copy of the labels, clipped to the pill. Growing the lens magnifies it, with a slight color fringe like glass. */
+.lens { position: absolute; inset: 4px; border-radius: inherit; overflow: hidden; transition: scale .3s; }
+.lens-row { position: absolute; left: -4px; top: -4px; width: calc((100% + 8px) * 3); height: calc(100% + 8px); color: #fff; transition: transform .3s; }
+.lens-row b { display: grid; place-items: center; font-weight: inherit; transition: text-shadow .2s; }
+.tab-link-highlight-pressed, .tab-link-highlight-pressed .lens-row { transition-duration: .12s; }
 .tab-link-highlight-pressed::before { opacity: 0; scale: 1.25; }
 .tab-link-highlight-pressed::after { opacity: 1; scale: 1.25; }
+.tab-link-highlight-pressed .lens { scale: 1.25; }
+.tab-link-highlight-pressed .lens-row b { text-shadow: -.8px 0 1px #86b6ffcc, .8px 0 1px #ff6fa8cc; }
 
 /* login */
 .login { padding: 26px 20px 0; }
@@ -196,4 +204,4 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 .below-bar { --gap: max(28px, env(safe-area-inset-bottom)); }
 .below-bar #sky::before { content: ""; position: absolute; inset: 0 0 auto; height: 110px; background: linear-gradient(var(--bg), #101a4600); }
 @media (max-height: 700px) { .hero { min-height: 0; padding-bottom: 28vh; } }
-@media (prefers-reduced-motion: reduce) { #toast, .tab-link-highlight, .tab-link-highlight::before, .tab-link-highlight::after, .settle .wrap, .settle #sky, .settle #ptr { transition: none; } #ptr.busy .glow { animation: none; stroke-dasharray: 1; } }
+@media (prefers-reduced-motion: reduce) { #toast, .tab-link-highlight, .tab-link-highlight::before, .tab-link-highlight::after, .lens, .lens-row, .lens-row b, .settle .wrap, .settle #sky, .settle #ptr { transition: none; } #ptr.busy .glow { animation: none; stroke-dasharray: 1; } }
