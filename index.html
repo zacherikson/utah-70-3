@@ -18,7 +18,15 @@
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <div id="sky" class="photo" aria-hidden="true"><i data-sky="night" hidden></i><i data-sky="dawn" hidden></i><i data-sky="midday" hidden></i><i data-sky="sunset" hidden></i></div>
+  <div id="sky" class="photo" aria-hidden="true">
+    <div class="photos">
+      <img data-sky="night" data-src="./timp-night.webp" alt="" hidden>
+      <img data-sky="dawn" data-src="./timp-dawn.webp" alt="" hidden>
+      <img data-sky="midday" data-src="./timp-midday.webp" alt="" hidden>
+      <img data-sky="sunset" data-src="./timp.webp" alt="" hidden>
+    </div>
+    <div class="plains"><i data-sky="night"></i><i data-sky="dawn"></i><i data-sky="midday"></i><i data-sky="sunset"></i></div>
+  </div>
   <main id="app"></main>
   <nav id="tabs" hidden>
     <div class="toolbar-pane">

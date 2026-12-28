@@ -11,7 +11,7 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 - The app's weeks run **Sunday to Saturday**, so on Sunday it shows the week ahead. Week and month views hide Sunday unless something other than rest is planned.
   Month view is one column per week, each under its point on the hours chart (`COL_*` in `app.js` and `.cols` in `styles.css` share the same numbers).
   The database still keys weeks by Monday (`weekly_focus.week_start`, `private.weekly_load`); with Sunday off, both cover the same training days.
-- Deploy = push to `main`. Bump `CACHE` in `sw.js` only if you add/rename shell files.
+- Deploy = push to `main`. Bump `CACHE` in `sw.js` only if you add/rename shell files or change a `.webp` (photos are served from the cache first).
 
 ## Schema (public)
 `settings` — one row: `user_id`, `race_name`, `race_date`, `updated_at`. The app's countdown reads it.

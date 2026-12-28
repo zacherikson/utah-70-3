@@ -1,7 +1,7 @@
 // App-shell cache, network-first with a 2.5 s fallback to cache: fresh deploys
 // show on the next launch, and it still opens offline. Supabase API calls are never cached here
 // (the app keeps the last loaded plan in localStorage).
-const CACHE = 'shell-v10';
+const CACHE = 'shell-v11';
 const SHELL = [
   './', './index.html', './app.js', './api.js', './icons.js', './tabbar.js', './sky.js', './config.js', './styles.css',
   './timp.webp', './timp-dawn.webp', './timp-midday.webp', './timp-night.webp', './fonts/figtree-500.woff2', './fonts/figtree-600.woff2', './fonts/figtree-700.woff2',
@@ -25,6 +25,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(key, { ignoreSearch: true });
+    if (cached && url.pathname.endsWith('.webp')) return cached; // photos: straight from the phone (bump CACHE to change one)
     const network = fetch(key, { cache: 'no-cache' })
       .then((r) => { if (r.ok) cache.put(key, r.clone()); return r; });
     e.waitUntil(network.catch(() => {}));

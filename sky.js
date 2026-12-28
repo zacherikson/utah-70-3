@@ -37,16 +37,27 @@ const HILLS = {
 };
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-export function paintSky($sky, now = Date.now()) {
+let painted = '';
+export async function paintSky($sky, now = Date.now()) {
   const mix = skyMix(now);
-  const covered = Object.values(mix).includes(1);
-  for (const el of $sky.children) {
-    const o = el.dataset.sky === 'night' ? (covered ? 0 : 1) : mix[el.dataset.sky];
-    el.hidden = !o; // hidden layers don't load their photo
-    el.style.opacity = o;
-  }
+  // Only what can be seen: the topmost full layer and the ones fading in over it.
+  const names = ['night', ...Object.keys(mix)], amount = { night: 1, ...mix };
+  const base = names.findLastIndex((k) => amount[k] === 1);
+  const show = Object.fromEntries(names.map((k, i) => [k, i < base ? 0 : amount[k]]));
+  const key = JSON.stringify(show);
+  if (key === painted) return;
+  painted = key;
+  const apply = (els) => els.forEach((el) => { el.style.opacity = show[el.dataset.sky]; el.hidden = !show[el.dataset.sky]; });
+  apply($sky.querySelectorAll('i'));
   for (const [name, c] of Object.entries(HILLS)) {
     const color = Object.keys(mix).reduce((under, k) => rgb(c[k]).map((v, i) => under[i] + (v - under[i]) * mix[k]), rgb(c.night));
     document.documentElement.style.setProperty(name, `rgb(${color.map(Math.round)})`);
   }
+  // The photos change once the new ones are ready to draw; until then the old sky stays.
+  const photos = $sky.querySelectorAll('img');
+  await Promise.all([...photos].filter((el) => show[el.dataset.sky] && !el.src).map((el) => {
+    el.src = el.dataset.src;
+    return el.decode().catch(() => { el.removeAttribute('src'); painted = ''; }); // offline without a cache: try again next time
+  }));
+  if (key === painted || !painted) apply(photos);
 }

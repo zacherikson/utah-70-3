@@ -27,15 +27,19 @@ body {
 /* Behind everything, from the very top of the screen; app.js moves it with the scroller. */
 #sky { position: absolute; top: 0; left: 50%; width: var(--w); height: calc(var(--w) * 1.5); margin-left: calc(var(--w) / -2);
   will-change: transform; }
-/* One layer per time of day, faded into each other by sky.js: the photo in the day view, its sky colors in week and month. */
-#sky i { position: absolute; inset: 0; background: var(--photo) 0 var(--up) / 100% auto no-repeat; }
-#sky i[hidden] { display: none; }
+/* One layer per time of day, faded into each other by sky.js. The photos stay up in every view, and week and month lay
+   their plain sky over them: swapping a photo in when the day view opens makes it flicker on iPhone while it loads. */
+#sky .photos, #sky .plains { position: absolute; top: 0; left: 0; width: 100%; height: calc(var(--w) * 1.5); }
+#sky img { position: absolute; left: 0; top: var(--up); width: 100%; height: auto; }
 #sky.plain { height: calc(var(--safe) + 80px + var(--w) * .47); }
-#sky.plain i { background: linear-gradient(var(--plain)); }
-[data-sky=night] { --photo: url(./timp-night.webp); --plain: #070d2c, #0d1640 42%, #18245a 74%, #2a3a78; }
-[data-sky=dawn] { --photo: url(./timp-dawn.webp); --plain: #15245c, #45568f 42%, #8a7ba6 74%, #eaa88f; }
-[data-sky=midday] { --photo: url(./timp-midday.webp); --plain: #1a4f9f, #2a69b8 42%, #4585ca 74%, #86b8e4; }
-[data-sky=sunset] { --photo: url(./timp.webp); --plain: #19327c, #4b4eab 42%, #a066ba 74%, #ee80ab; }
+#sky.photo .plains { visibility: hidden; }
+#sky .plains { background: var(--bg); }
+#sky i { position: absolute; inset: 0 0 auto; height: calc(var(--safe) + 80px + var(--w) * .47); background: linear-gradient(var(--plain)); }
+#sky [hidden] { display: none; }
+i[data-sky=night] { --plain: #070d2c, #0d1640 42%, #18245a 74%, #2a3a78; }
+i[data-sky=dawn] { --plain: #15245c, #45568f 42%, #8a7ba6 74%, #eaa88f; }
+i[data-sky=midday] { --plain: #1a4f9f, #2a69b8 42%, #4585ca 74%, #86b8e4; }
+i[data-sky=sunset] { --plain: #19327c, #4b4eab 42%, #a066ba 74%, #ee80ab; }
 #app { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 /* Keep the scroller below the status bar so no text scrolls under the clock. */
