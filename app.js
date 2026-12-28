@@ -300,25 +300,47 @@ function weekView() {
     + `<section class="week">${days.map(row).join('')}</section></div>`;
 }
 
+// Month columns, in the chart's units (390 wide). styles.css (.cols) lays the blocks out with the same numbers,
+// so every point on the climb sits over its week.
+const COL_LEFT = 44, COL_RIGHT = 5, COL_GAP = 5;
+const colWidth = (n) => (390 - COL_LEFT - COL_RIGHT - COL_GAP * (n - 1)) / n;
+const colX = (i, n) => COL_LEFT + colWidth(n) / 2 + i * (colWidth(n) + COL_GAP);
+
+// The weeks a month shows, by their Sunday. As in the week view, Sundays are left out unless something is planned on one;
+// then a last week with only its Sunday in this month is left to the next month.
+function monthWeeks(f, map) {
+  const starts = [];
+  for (let d = weekStart(f); d < addMonths(f, 1); d = addDays(d, 7)) starts.push(d);
+  const sunday = starts.some((d) => dayParts(map.get(d) ?? []).length);
+  if (!sunday && addDays(starts[starts.length - 1], 1) === addMonths(f, 1)) starts.pop();
+  return { starts, sunday };
+}
+
 // Month climb: one point per week, height = planned hours, always on a scale of 0 to WEEK_MAX hours,
-// so a week is just as high in every month. `before` and `after` are what the line runs on to past each edge; side by side
-// while swiping, two months must meet there (see monthView). The hills behind start and end at one height for the same reason.
+// so a week is just as high in every month. `before` and `after` ({ min, n }: hours, and
+// how many weeks that month shows) are what the line runs on to past each edge; side by side while swiping,
+// two months must meet there (see monthView). The hills behind start and end at one height for the same reason.
 const WEEK_MAX = 15; // the plan's weekly limit (CLAUDE.md)
 function climb(weeks, before, after) {
-  const W = 390, B = 172, s = W / weeks.length;
+  const B = 172, n = weeks.length, c = colWidth(n) / 2;
   const real = weeks.map((w) => w.min).filter(Boolean);
   const lo = Math.min(...real), hi = Math.max(...real);
   const high = (min) => B - 14 - Math.min(min / 60 / WEEK_MAX, 1) * 112;
   const y = weeks.map((w) => high(w.min));
-  const x = (i) => (i + 0.5) * s;
-  const line = curve([[x(-1), high(before)], ...weeks.map((_, i) => [x(i), y[i]]), [x(weeks.length), high(after)]], 0.45);
+  const x = (i) => colX(i, n);
+  // The neighbors sit where their own month draws them, one page over, so both pages draw the same curve across the edge.
+  const from = colX(before.n - 1, before.n) - 390, to = colX(0, after.n) + 390;
+  const line = curve([[from, high(before.min)], ...weeks.map((_, i) => [x(i), y[i]]), [to, high(after.min)]], 0.45);
+  const head = (w, i) => `<path d="M${x(i) - c} 200V${B + 8}q0 -12 12 -12H${x(i) + c - 12}q12 0 12 12V200Z" fill="#fff" fill-opacity="${w.now ? 0.2 : 0.08}"/>
+    ${w.min ? `<path d="M${x(i)} ${y[i] + 13}V${B - 7}" class="drop"/>` : ''}`;
   return `<svg class="profile" viewBox="0 0 390 200" role="img" aria-label="Planned hours by week">
     <defs><linearGradient id="hm" gradientUnits="userSpaceOnUse" x1="0" y1="50" x2="0" y2="172"><stop offset="0" stop-color="#8a62c0"/><stop offset="1" stop-color="#3b377f"/></linearGradient></defs>
     <path d="M0 104C40 104 80 122 140 92C190 66 230 82 270 62C310 44 340 104 390 104V180H0Z" fill="#8a5cb0" opacity=".45"/>
-    <path d="${line}V${B}H${x(-1)}Z" fill="url(#hm)"/><rect y="${B - 4}" width="390" height="40" fill="${INK}"/>
+    <path d="${line}V${B}H${from}Z" fill="url(#hm)"/><rect y="${B - 4}" width="390" height="40" fill="${INK}"/>
+    ${weeks.map(head).join('')}
     <path d="${line}" fill="none" stroke="#fff3f8" stroke-width="2.5"/>
     ${weeks.map((w, i) => (w.min ? `<circle cx="${x(i)}" cy="${y[i]}" r="7" fill="#fff"/><text x="${x(i)}" y="${y[i] - 16}" class="min ${w.min === hi && hi > lo ? 'peak' : ''}">${(w.min / 60).toFixed(1)} h</text>` : '')
-      + `<text x="${x(i)}" y="${B + 16}" class="wd">${fmt(w.start, { month: 'short', day: 'numeric' })}</text>`).join('')}</svg>`;
+      + `<text x="${x(i)}" y="${B + 17}" class="wd ${w.now ? 'on' : ''}">${fmt(w.days[0], { month: 'short', day: 'numeric' })}</text>`).join('')}</svg>`;
 }
 
 // A calendar block, split top to bottom by time when the day has more than one sport.
@@ -341,38 +363,31 @@ function monthView() {
   const f = iso(first);
   const map = byDate();
   const t = today();
-  const month = first.getMonth();
-  const weeks = [];
-  const cells = [];
-  const seen = new Set();
-  let total = 0;
-  let d = weekStart(f);
-  do {
-    const week = { start: d, min: 0 };
-    for (let i = 0; i < 7; i++, d = addDays(d, 1)) {
-      const items = map.get(d) ?? [];
-      const min = minutes(items);
-      const ps = dayParts(items);
-      week.min += min;
-      if (parse(d).getMonth() === month) total += min;
-      ps.forEach((p) => seen.add(p.sport));
-      const label = `${fmt(d, { month: 'long', day: 'numeric' })}: ${items.map((w) => w.title).join(', ') || 'nothing planned'}`;
-      cells.push(`<button class="cell ${ps.length ? '' : 'off'} ${ps.length > 1 ? 'split' : ''} ${d === t ? 'today' : ''}" aria-label="${esc(label)}" data-act="day" data-d="${d}"
-        ${ps.length ? `style="background:${blockColor(ps)}"` : ''}><b>${parse(d).getDate()}</b><span>${ps.length ? icons(ps.slice(0, 2)) : items.length ? icon('rest') : ''}</span></button>`);
-    }
-    weeks.push(week);
-  } while (parse(d).getMonth() === month);
+  const { starts, sunday } = monthWeeks(f, map);
   const weekMin = (start) => Array.from({ length: 7 }, (_, i) => minutes(map.get(addDays(start, i)) ?? [])).reduce((a, b) => a + b, 0);
-  // A week split between two months is drawn in both, so the line leaves the edge level with it; otherwise it heads for the next week.
-  const before = weeks[0].start === f ? weekMin(addDays(f, -7)) : weeks[0].min;
-  const after = d === addMonths(f, 1) ? weekMin(d) : weeks[weeks.length - 1].min;
+  const weeks = starts.map((d) => ({
+    min: weekMin(d), now: d === weekStart(t), days: Array.from({ length: 7 }, (_, i) => addDays(d, i)).slice(sunday ? 0 : 1),
+  }));
+  const short = (m) => (m < 60 ? `${m}m` : dur(m));
+  const block = (d) => {
+    const items = map.get(d) ?? [];
+    const min = minutes(items);
+    const ps = dayParts(items);
+    const main = [...ps].sort((a, b) => b.min - a.min)[0];
+    const label = `${fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}: ${items.map((w) => w.title).join(', ') || 'nothing planned'}${min ? `, ${dur(min)}` : ''}`;
+    return `<button class="cell ${main ? '' : 'off'} ${ps.filter((p) => p.min > 0).length > 1 ? 'split' : ''} ${d === t ? 'today' : ''}" aria-label="${esc(label)}" data-act="day" data-d="${d}"
+      ${main ? `style="background:${blockColor(ps)}"` : ''}><span><b>${parse(d).getDate()}</b>${main ? icon(main.sport) : items.length ? icon('rest') : ''}</span>${min ? `<i>${short(min)}</i>` : ''}</button>`;
+  };
+  const inMonth = [...map].filter(([d]) => d >= f && d < addMonths(f, 1)).flatMap(([, items]) => items);
+  const seen = new Set(dayParts(inMonth).map((p) => p.sport));
+  const edge = (m, last) => { const w = monthWeeks(m, map).starts; return { min: weekMin(w[last ? w.length - 1 : 0]), n: w.length }; };
   const back = f === addMonths(t, 0) ? '' : `<button class="link" data-act="go" data-to="${t}">This month</button>`;
   const legend = Object.keys(COLORS).filter((k) => ['swim', 'bike', 'run'].includes(k) || seen.has(k));
   return header('Month') + '<div class="pane">' + nav(fmt(f, { month: 'long', year: 'numeric' }), addMonths(f, -1), addMonths(f, 1), back)
-    + climb(weeks, before, after)
-    + `<div class="grid head">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((x) => `<span>${x}</span>`).join('')}</div>`
-    + `<section class="grid ${weeks.length > 5 ? 'six' : ''}">${cells.join('')}</section>`
-    + `<div class="legend"><b>${hours(total)}</b>${legend.map((k) => `<span><i style="background:${COLORS[k]}"></i>${SPORTS[k]}</span>`).join('')}</div></div>`
+    + climb(weeks, edge(addMonths(f, -1), true), edge(addMonths(f, 1), false))
+    + `<section class="cols ${weeks.length > 5 ? 'six' : ''}"><div class="names" aria-hidden="true">${weeks[0].days.map((d) => `<span>${fmt(d, { weekday: 'short' })}</span>`).join('')}</div>`
+    + `${weeks.map((w) => `<div class="col ${w.now ? 'now' : ''}">${w.days.map(block).join('')}</div>`).join('')}</section>`
+    + `<div class="legend"><b>${hours(minutes(inMonth))}</b>${legend.map((k) => `<span><i style="background:${COLORS[k]}"></i>${SPORTS[k]}</span>`).join('')}</div></div>`
     + `<div class="center"><button class="link" data-act="signout">Sign out</button></div>`;
 }
 

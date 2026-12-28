@@ -104,6 +104,7 @@ h1 { font-size: 30px; line-height: 1.15; font-weight: 700; margin: 0; }
 .profile .peak { font-size: 22px; }
 .profile .wd { font-size: 14px; fill: var(--soft); }
 .profile .wd.on { font-weight: 700; fill: #fff; }
+.profile .drop { stroke: #fff; stroke-opacity: .6; stroke-width: 2; stroke-dasharray: 1 6; stroke-linecap: round; }
 .profile .dots { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 1 8; stroke-linecap: round; }
 
 /* week */
@@ -125,22 +126,26 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 .bar { height: 11px; display: flex; gap: 3px; min-width: 11px; }
 .bar i { border-radius: 5px; }
 
-/* month */
-.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; padding: 0 14px; }
-.grid.head { padding-bottom: 5px; }
-.grid.head span { text-align: center; font-size: 14px; color: var(--soft); }
-.cell { height: 55px; border-radius: 14px; padding: 5px 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: var(--bg); }
-.cell b { font-size: 17px; line-height: 1.1; font-weight: 700; }
-.cell span { display: flex; gap: 2px; min-height: 20px; align-items: center; }
-.cell .ic { width: 20px; height: 20px; }
-.cell.split .ic { width: 17px; height: 17px; }
-.cell.split { padding-bottom: 10px; }
-.cell.split span { min-height: 17px; }
+/* month: one column per week, under its point on the climb. The 44, 5 and 5 match COL_LEFT, COL_RIGHT and COL_GAP in app.js. */
+.cols { --u: calc(var(--w) / 390); display: flex; gap: calc(5 * var(--u)); padding-right: calc(5 * var(--u)); }
+.names, .col { display: flex; flex-direction: column; gap: 4px; }
+.names { flex: none; width: calc(39 * var(--u)); padding-left: calc(10 * var(--u)); font-size: 13px; color: var(--soft); }
+.names span { height: 55px; display: flex; align-items: center; }
+.col { flex: 1 1 0; min-width: 0; padding: 0 4px 4px; border-radius: 0 0 14px 14px; background: #ffffff14; }
+.col.now { background: #fff3; }
+.cell { height: 55px; border-radius: 11px; padding: 5px 6px 6px; display: flex; flex-direction: column; justify-content: space-between; text-align: left; color: var(--bg); }
+.cell span { display: flex; justify-content: space-between; align-items: center; min-height: 20px; }
+.cell b { font-size: 16px; line-height: 20px; font-weight: 700; }
+.cell i { font-size: 14px; line-height: 17px; font-weight: 600; font-style: normal; white-space: nowrap; }
+.cell .ic { width: 19px; height: 19px; }
+.cell.split { padding: 4px 6px 9px; }
 .cell.off { background: #1b2557; color: var(--muted); }
 .cell.today { box-shadow: 0 0 0 3px #fff; }
-.grid.six { gap: 4px 5px; }
-.grid.six .cell { height: 46px; border-radius: 12px; padding-top: 3px; padding-bottom: 3px; }
-.grid.six .cell.split { padding-bottom: 7px; }
+.six .col { padding: 0 3px 4px; }
+.six .cell { padding-left: 4px; padding-right: 4px; }
+.six .cell b { font-size: 15px; }
+.six .cell i { font-size: 13px; }
+.six .cell .ic { width: 17px; height: 17px; }
 .legend { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 14px; margin: 11px 20px 6px; font-size: 14px; color: var(--soft); }
 .legend b { margin-right: auto; font-size: 16px; font-weight: 600; color: var(--text); }
 .legend span { display: flex; align-items: center; gap: 6px; }
