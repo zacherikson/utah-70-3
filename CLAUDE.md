@@ -6,7 +6,7 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 ## Files
 - `index.html`, `app.js` (UI), `api.js` (auth + REST via `fetch`), `icons.js` (inline SVG icons), `sky.js` (which sky shows, from the calculated sunrise and sunset at Timpanogos), `tabbar.js` (draggable tab pill; touch handling from Framework7, MIT), `styles.css`, `sw.js` (app-shell cache), `config.js` (URL + publishable key only)
 - `supabase/migrations/` — schema history; add a new file for every schema change and apply it with `apply_migration`
-- `supabase/functions/intervals/` — Edge Function that reads the athlete's Intervals.icu account (key in the `INTERVALS_API_KEY` secret; never in this repo). Deployed separately with `deploy_edge_function`, JWT check off: it only answers the database's own token
+- `supabase/functions/intervals/` — Edge Function that copies workouts from the athlete's Intervals.icu account into `activities` (key in the `INTERVALS_API_KEY` secret; never in this repo). Deployed separately with `deploy_edge_function`, JWT check off: it only answers the database's own token
 - `timp.webp` (Mount Timpanogos background, made by the athlete with ChatGPT; `icons/` are a square crop of it) is the sunset sky; `timp-dawn.webp`, `timp-midday.webp` and `timp-night.webp` are recolored from it and must line up with it exactly, `fonts/` (Figtree, SIL OFL)
 - Sport colors: `COLORS` in `app.js`. Page colors: variables in `styles.css`. Keep both matched to `timp.webp`.
 - The app's weeks run **Sunday to Saturday**, so on Sunday it shows the week ahead. Week and month views hide Sunday unless something other than rest is planned.
@@ -34,6 +34,11 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 | `status` | `planned` `done` `skipped`; not shown or set in the app, leave as `planned` |
 | `athlete_notes` text | athlete-written; don't overwrite |
 | `created_at`, `updated_at` | `updated_at` set by trigger |
+
+`activities` — completed workouts, copied hourly (pg_cron job `sync-activities`) from Intervals.icu, which gets them from COROS and Zwift. Never edit by hand; the next sync overwrites it.
+`id`, `start_local`, `date`, `sport` (`swim` `bike` `run` `strength` `other`), `type`, `source`, `moving_sec`, `elapsed_sec`, `distance_m`, `avg_hr`, `max_hr`, `avg_watts`, `is_duplicate` (same session recorded twice: leave out of totals).
+Sync right now: `select private.sync_activities();`, wait ~10 seconds, then read `activities`. More history: `private.sync_activities(60)` (days).
+The answer, including workouts blocked because they came through Strava (`blocked`), is in `net._http_response`. Don't store data from the Strava connector here: its terms cap storage at 7 days.
 
 `weekly_focus` — one cue per week, shown in the week view and on each day of that week. Read-only in the app; no row = nothing shown.
 | column | notes |
