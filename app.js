@@ -155,7 +155,7 @@ function header(title) {
   const s = data?.settings;
   const n = s ? dayDiff(today(), s.race_date) : null;
   const days = n == null || n < 0 ? '' : n === 0 ? 'Race day' : `T−${n}`;
-  return `<header class="top"><h1 data-act="diag">${title}</h1>
+  return `<header class="top"><h1 data-act="title">${title}</h1>
     <span class="days" aria-label="${n} days to race">${days}</span>
     <a class="ask" href="https://claude.ai/new" target="_blank" rel="noopener" aria-label="Ask Claude">${ICONS.ai}</a></header>`;
 }
@@ -387,8 +387,7 @@ function monthView() {
     + climb(weeks, edge(addMonths(f, -1), true), edge(addMonths(f, 1), false))
     + `<section class="cols ${weeks.length > 5 ? 'six' : ''}"><div class="names" aria-hidden="true">${weeks[0].days.map((d) => `<span>${fmt(d, { weekday: 'short' })}</span>`).join('')}</div>`
     + `${weeks.map((w) => `<div class="col ${w.now ? 'now' : ''}">${w.days.map(block).join('')}</div>`).join('')}</section>`
-    + `<div class="legend"><b>${hours(minutes(inMonth))}</b>${legend.map((k) => `<span><i style="background:${COLORS[k]}"></i>${SPORTS[k]}</span>`).join('')}</div></div>`
-    + `<div class="center"><button class="link" data-act="signout">Sign out</button></div>`;
+    + `<div class="legend"><b>${hours(minutes(inMonth))}</b>${legend.map((k) => `<span><i style="background:${COLORS[k]}"></i>${SPORTS[k]}</span>`).join('')}</div></div>`;
 }
 
 function loginView() {
@@ -447,15 +446,12 @@ $app.addEventListener('click', async (e) => {
     case 'go': focus = b.dataset.to; render(); break;
     case 'day': view = 'day'; focus = b.dataset.d; render(); $app.scrollTo(0, 0); break;
     case 'week': view = 'week'; render(); $app.scrollTo(0, 0); break;
-    case 'diag': diagTap(); break;
+    case 'title': titleTap(); break;
     case 'notes': {
       const v = b.closest('.card').querySelector('textarea').value.trim();
       if (await patchWorkout(id, { athlete_notes: v || null })) toast('Note saved');
       break;
     }
-    case 'signout':
-      if (confirm('Sign out?')) { await signOut(); data = null; localStorage.removeItem(CACHE_KEY); render(); }
-      break;
   }
 });
 
@@ -690,13 +686,28 @@ $app.addEventListener('touchcancel', () => endGesture(true));
 window.addEventListener('online', () => { render(); sync(); });
 window.addEventListener('offline', () => { syncError = 'Offline'; render(); });
 
-// Hidden viewport diagnostics: tap the page title 5 times.
-let diagTaps = [];
-function diagTap() {
-  const now = Date.now();
-  diagTaps = [...diagTaps.filter((t) => now - t < 2000), now];
-  if (diagTaps.length < 5) return;
-  diagTaps = [];
+// Hidden actions on the page title: tap 3 times to sign out, 5 times for viewport diagnostics.
+// The count ends after a short pause, so the sign-out dialog doesn't cut off a 5-tap.
+const TAP_PAUSE = 450;
+let titleTaps = 0, titleTimer;
+function titleTap() {
+  clearTimeout(titleTimer);
+  titleTaps += 1;
+  if (titleTaps === 5) { titleTaps = 0; showDiagnostics(); return; }
+  titleTimer = setTimeout(() => {
+    const n = titleTaps;
+    titleTaps = 0;
+    if (n === 3) confirmSignOut();
+  }, TAP_PAUSE);
+}
+
+async function confirmSignOut() {
+  if (!isSignedIn() || !confirm('Sign out?')) return;
+  await signOut();
+  data = null; localStorage.removeItem(CACHE_KEY); render();
+}
+
+function showDiagnostics() {
   const probe = (css) => {
     const el = Object.assign(document.createElement('div'), { style: `position:fixed;left:0;top:0;width:1px;visibility:hidden;${css}` });
     document.body.append(el);

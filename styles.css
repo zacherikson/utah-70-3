@@ -44,14 +44,13 @@ button:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-vis
 summary { cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 .muted { color: var(--muted); }
-.center { text-align: center; }
 .link { color: var(--accent); font-size: 14px; font-weight: 600; padding: 2px 10px; }
 
 /* header */
 .top { padding: 10px 20px 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
 h1 { font-size: 30px; line-height: 1.15; font-weight: 700; margin: 0; }
 .top h1, .top .days, .top .ask { grid-row: 1; }
-.top h1 { grid-column: 1; }
+.top h1 { grid-column: 1; touch-action: manipulation; -webkit-user-select: none; user-select: none; }  /* tapped 3 or 5 times (app.js) */
 .top .ask { grid-column: 3; }
 .top .days { grid-column: 2; font-size: 20px; font-weight: 600; color: #ffe3ee; font-variant-numeric: tabular-nums; }
 .top .ask { justify-self: end; width: 44px; height: 44px; margin: -4px -8px -4px 0; display: grid; place-items: center; color: #ffe3ee; }
