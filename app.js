@@ -192,8 +192,7 @@ function cueLine(date) {
 
 function dayView() {
   const t = today();
-  const map = byDate();
-  const items = map.get(focus) ?? [];
+  const items = byDate().get(focus) ?? [];
   const isToday = focus === t;
   const title = isToday ? 'Today' : fmt(focus, { weekday: 'long' });
   const label = fmt(focus, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -203,21 +202,9 @@ function dayView() {
     <div class="kind">${icons(parts(w))}${w.sport === 'rest' ? 'Rest' : esc(w.intensity ? w.intensity[0].toUpperCase() + w.intensity.slice(1) : SPORTS[w.sport])}</div>
     <h2 class="${(w.title || '').length > 17 ? 'long' : ''}">${esc(w.title || 'Rest day')}</h2>
     ${w.duration_min ? `<p>${dur(w.duration_min)}${w.sport === 'brick' && w.run_min ? ` <span>${dur(w.duration_min - w.run_min)} ride, ${dur(w.run_min)} run</span>` : ''}</p>` : ''}`;
-  // Next planned day after the one on screen.
-  const nd = [...map.keys()].filter((d) => d > focus).sort()[0];
-  let next = '';
-  if (nd) {
-    const items2 = map.get(nd);
-    const gap = dayDiff(focus, nd);
-    const when = gap === 1 ? (isToday ? 'Tomorrow' : fmt(nd, { weekday: 'long' })) : fmt(nd, { weekday: 'short', month: 'short', day: 'numeric' });
-    const ps = dayParts(items2);
-    next = `<button class="next" data-act="day" data-d="${nd}">
-      <span class="ics">${ps.length ? ps.map((p) => `<i style="color:${COLORS[p.sport]}">${icon(p.sport)}</i>`).join('') : icon('rest')}</span>
-      <span class="t">${when}: ${esc(items2.map((x) => x.title).join(', '))}</span><span>${dur(minutes(items2))}</span></button>`;
-  }
   return header(title) + `<div class="pane">${nav(label, addDays(focus, -1), addDays(focus, 1), back)}
     <section class="hero">${hero}</section>
-    <section class="cards">${w ? card(w, true) : ''}${more.map((x) => card(x)).join('')}${cueLine(focus)}${next}</section></div>`;
+    <section class="cards">${w ? card(w, true) : ''}${more.map((x) => card(x)).join('')}${cueLine(focus)}</section></div>`;
 }
 
 // Trail profile: one summit per training day, height = minutes, marker = sport (ring = split day).

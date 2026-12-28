@@ -91,10 +91,6 @@ h1 { font-size: 30px; line-height: 1.15; font-weight: 700; margin: 0; }
 .cue { display: block; width: 100%; text-align: left; padding: 2px 18px; }
 .cue span { display: block; font-size: 15px; color: var(--muted); }
 .cue b { font-size: 22px; line-height: 1.2; font-weight: 700; color: var(--accent); }
-.next { margin: 0 18px; padding: 11px 0 0; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 12px; text-align: left; font-size: 17px; }
-.next .ics { display: flex; gap: 4px; font-size: 19px; }
-.next i { display: grid; }
-.next .t { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* week + month pictures */
 .profile { display: block; width: 100%; height: auto; }
