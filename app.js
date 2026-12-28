@@ -225,12 +225,12 @@ function trail(days, t) {
   const W = 390, B = 182, n = days.length, s = W / n;
   const top = Math.max(100, ...days.map((d) => d.min));
   const y = days.map((d) => (d.min ? B - 30 - (d.min / top) * 95 : B - 24));
-  const pts = [[-22, B - 22]];
+  const pts = [[0, B - 22]]; // every week starts and ends in the same valley, so two weeks meet while swiping
   days.forEach((d, i) => {
     pts.push([(i + 0.5) * s, y[i]]);
     if (i < n - 1) pts.push([(i + 1) * s, B - 20 - (Math.min(d.min, days[i + 1].min) / top) * 38]);
   });
-  pts.push([W + 22, B - 30]);
+  pts.push([W, B - 22]);
   const line = curve(pts);
   const marker = (d, i) => {
     if (!d.min) return '';
@@ -257,9 +257,9 @@ function trail(days, t) {
       <text x="${cx}" y="${cy - lift}" class="min">${d.min}</text>`;
   };
   return `<svg class="profile" viewBox="0 0 390 200" aria-hidden="true">
-    <defs><linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a5bb8"/><stop offset="1" stop-color="${INK}"/></linearGradient></defs>
-    <path d="M0 110C40 94 70 116 112 102C160 84 190 112 232 90C280 68 330 94 390 60V194H0Z" fill="#8a5cb0" opacity=".55"/>
-    <path d="${line}V${B + 4}H-22Z" fill="url(#hill)"/><rect y="${B - 6}" width="390" height="30" fill="${INK}"/>
+    <defs><linearGradient id="hill" gradientUnits="userSpaceOnUse" x1="0" y1="57" x2="0" y2="186"><stop offset="0" stop-color="#7a5bb8"/><stop offset="1" stop-color="${INK}"/></linearGradient></defs>
+    <path d="M0 96C35 96 70 116 112 102C160 84 190 112 232 90C280 68 340 96 390 96V194H0Z" fill="#8a5cb0" opacity=".55"/>
+    <path d="${line}V${B + 4}H0Z" fill="url(#hill)"/><rect y="${B - 6}" width="390" height="30" fill="${INK}"/>
     <path d="${line}" class="dots"/>
     ${days.map(marker).join('')}
     ${days.map((d, i) => `<text x="${(i + 0.5) * s}" y="${B + 13}" class="wd ${d.date === t ? 'on' : ''}">${fmt(d.date, { weekday: 'short' })}</text>`).join('')}</svg>`;
@@ -301,7 +301,8 @@ function weekView() {
 }
 
 // Month climb: one point per week, height = planned hours, always on a scale of 0 to WEEK_MAX hours,
-// so a week is just as high in every month. `before` and `after` are the weeks next to the month: the line runs on to them.
+// so a week is just as high in every month. `before` and `after` are what the line runs on to past each edge; side by side
+// while swiping, two months must meet there (see monthView). The hills behind start and end at one height for the same reason.
 const WEEK_MAX = 15; // the plan's weekly limit (CLAUDE.md)
 function climb(weeks, before, after) {
   const W = 390, B = 172, s = W / weeks.length;
@@ -312,8 +313,8 @@ function climb(weeks, before, after) {
   const x = (i) => (i + 0.5) * s;
   const line = curve([[x(-1), high(before)], ...weeks.map((_, i) => [x(i), y[i]]), [x(weeks.length), high(after)]], 0.45);
   return `<svg class="profile" viewBox="0 0 390 200" role="img" aria-label="Planned hours by week">
-    <defs><linearGradient id="hm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a62c0"/><stop offset="1" stop-color="#3b377f"/></linearGradient></defs>
-    <path d="M0 126C50 96 90 120 140 92C190 66 230 92 280 56C320 30 350 60 390 50V180H0Z" fill="#8a5cb0" opacity=".45"/>
+    <defs><linearGradient id="hm" gradientUnits="userSpaceOnUse" x1="0" y1="50" x2="0" y2="172"><stop offset="0" stop-color="#8a62c0"/><stop offset="1" stop-color="#3b377f"/></linearGradient></defs>
+    <path d="M0 104C40 104 80 122 140 92C190 66 230 82 270 62C310 44 340 104 390 104V180H0Z" fill="#8a5cb0" opacity=".45"/>
     <path d="${line}V${B}H${x(-1)}Z" fill="url(#hm)"/><rect y="${B - 4}" width="390" height="40" fill="${INK}"/>
     <path d="${line}" fill="none" stroke="#fff3f8" stroke-width="2.5"/>
     ${weeks.map((w, i) => (w.min ? `<circle cx="${x(i)}" cy="${y[i]}" r="7" fill="#fff"/><text x="${x(i)}" y="${y[i] - 16}" class="min ${w.min === hi && hi > lo ? 'peak' : ''}">${(w.min / 60).toFixed(1)} h</text>` : '')
@@ -362,10 +363,13 @@ function monthView() {
     weeks.push(week);
   } while (parse(d).getMonth() === month);
   const weekMin = (start) => Array.from({ length: 7 }, (_, i) => minutes(map.get(addDays(start, i)) ?? [])).reduce((a, b) => a + b, 0);
+  // A week split between two months is drawn in both, so the line leaves the edge level with it; otherwise it heads for the next week.
+  const before = weeks[0].start === f ? weekMin(addDays(f, -7)) : weeks[0].min;
+  const after = d === addMonths(f, 1) ? weekMin(d) : weeks[weeks.length - 1].min;
   const back = f === addMonths(t, 0) ? '' : `<button class="link" data-act="go" data-to="${t}">This month</button>`;
   const legend = Object.keys(COLORS).filter((k) => ['swim', 'bike', 'run'].includes(k) || seen.has(k));
   return header('Month') + '<div class="pane">' + nav(fmt(f, { month: 'long', year: 'numeric' }), addMonths(f, -1), addMonths(f, 1), back)
-    + climb(weeks, weekMin(addDays(weeks[0].start, -7)), weekMin(d))
+    + climb(weeks, before, after)
     + `<div class="grid head">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((x) => `<span>${x}</span>`).join('')}</div>`
     + `<section class="grid ${weeks.length > 5 ? 'six' : ''}">${cells.join('')}</section>`
     + `<div class="legend"><b>${hours(total)}</b>${legend.map((k) => `<span><i style="background:${COLORS[k]}"></i>${SPORTS[k]}</span>`).join('')}</div></div>`
@@ -543,7 +547,8 @@ function side(dir) {
 }
 
 function drawSwipe() {
-  const { x, W, pane, title, sides } = swipe;
+  const { W, pane, title, sides } = swipe;
+  const x = Math.round(swipe.x * devicePixelRatio) / devicePixelRatio; // whole pixels: no hairline between the pages
   const dir = x < 0 ? 1 : -1, p = Math.min(Math.abs(x) / W, 1);
   if (x) side(dir);
   pane.style.transform = `translate3d(${x}px,0,0)`;
