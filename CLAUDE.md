@@ -4,7 +4,7 @@ Static PWA (no build) on GitHub Pages + Supabase (Postgres + Auth). The plan liv
 Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or personal details in this repo.
 
 ## Files
-- `index.html`, `app.js` (UI), `api.js` (auth + REST via `fetch`), `icons.js` (inline SVG icons), `styles.css`, `sw.js` (app-shell cache), `config.js` (URL + publishable key only)
+- `index.html`, `app.js` (UI), `api.js` (auth + REST via `fetch`), `icons.js` (inline SVG icons), `tabbar.js` (draggable tab pill, copied from Framework7, MIT), `styles.css`, `sw.js` (app-shell cache), `config.js` (URL + publishable key only)
 - `supabase/migrations/` — schema history; add a new file for every schema change and apply it with `apply_migration`
 - `timp.webp` (Mount Timpanogos background, made by the athlete with ChatGPT; `icons/` are a square crop of it), `fonts/` (Figtree, SIL OFL)
 - Sport colors: `COLORS` in `app.js`. Page colors: variables in `styles.css`. Keep both matched to `timp.webp`.

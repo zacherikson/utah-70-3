@@ -1,3 +1,4 @@
+import { initTabbarHighlight } from './tabbar.js';
 import { isSignedIn, signIn, signOut, rest, SignedOut } from './api.js';
 import { ICONS } from './icons.js';
 
@@ -31,6 +32,7 @@ let toastTimer;
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
+const $pill = $tabs.querySelector('.tab-link-highlight');
 const $tabButtons = [...$tabs.querySelectorAll('button')];
 const $sky = document.getElementById('sky');
 
@@ -391,9 +393,9 @@ function render() {
   for (const [id, v] of drafts) { const t = $app.querySelector(`.card[data-id="${id}"] textarea`); if (!t) continue; if (t.value !== v) t.closest('details').open = true; t.value = v; }
   $tabButtons.forEach((b, i) => {
     const on = b.dataset.view === view;
-    b.classList.toggle('on', on);
+    b.classList.toggle('tab-link-active', on);
     b.setAttribute('aria-pressed', on);
-    if (on) $tabs.style.setProperty('--i', i);
+    if (on && !$pill.classList.contains('tab-link-highlight-pressed')) $pill.style.transform = `translateX(${i * 100}%)`;
   });
 }
 
@@ -402,46 +404,12 @@ function openTab(b) {
   view = b.dataset.view; focus = today();
   render(); $app.scrollTo(0, 0);
 }
-// Keyboard and VoiceOver. Fingers and the mouse are handled below; a mouse's own click (detail > 0) is skipped.
+// Taps, and the tab that a drag ends on (tabbar.js clicks it).
 $tabs.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-view]');
-  if (b && e.detail === 0) openTab(b);
+  if (b) openTab(b);
 });
-
-// Like the iOS tab bar: the glass pill lifts under a finger, follows it, and settles on the nearest tab.
-// Touch events with preventDefault, not pointer events: iOS may cancel a pointer drag to try its own gesture.
-let tabDrag = null; // { x, at, moved }
-const tabAt = (x) => {
-  const { left, width } = $tabs.getBoundingClientRect();
-  return Math.min(Math.max((x - left - 4) / ((width - 8) / 3) - .5, 0), 2);
-};
-function grabTabs(x) {
-  tabDrag = { x, at: tabAt(x), moved: false };
-  $tabs.classList.add('held');
-}
-function dragTabs(x) {
-  if (!tabDrag || (!tabDrag.moved && Math.abs(x - tabDrag.x) < 5)) return;
-  tabDrag.moved = true;
-  tabDrag.at = tabAt(x);
-  $tabs.classList.add('drag');
-  $tabs.style.setProperty('--i', tabDrag.at);
-  $tabButtons.forEach((b, i) => b.classList.toggle('on', i === Math.round(tabDrag.at)));
-}
-function dropTabs() {
-  if (!tabDrag) return;
-  const { moved, at } = tabDrag, b = $tabButtons[Math.round(at)];
-  tabDrag = null;
-  $tabs.classList.remove('held', 'drag');
-  if (moved && b.dataset.view === view) render(); // back where it started: keep the day or week shown
-  else openTab(b);
-}
-$tabs.addEventListener('touchstart', (e) => { e.preventDefault(); if (e.touches.length === 1) grabTabs(e.touches[0].clientX); }, { passive: false });
-$tabs.addEventListener('touchmove', (e) => { e.preventDefault(); dragTabs(e.touches[0].clientX); }, { passive: false });
-$tabs.addEventListener('touchend', dropTabs);
-$tabs.addEventListener('touchcancel', dropTabs);
-$tabs.addEventListener('mousedown', (e) => { if (!e.button) grabTabs(e.clientX); });
-addEventListener('mousemove', (e) => dragTabs(e.clientX));
-addEventListener('mouseup', dropTabs);
+initTabbarHighlight($tabs);
 
 $app.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');

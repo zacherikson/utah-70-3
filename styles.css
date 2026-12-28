@@ -142,24 +142,23 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 
 /* tabs: a glass bar that floats over the page. Web pages can't use Apple's own Liquid Glass material, so this is
    blur + a thin navy tint (keeps the labels readable) + bright edges where the light would catch. */
-#tabs { position: absolute; z-index: 5; left: 50%; bottom: var(--gap); width: min(100% - 48px, 432px); height: 56px; padding: 4px; margin-left: calc(min(100% - 48px, 432px) / -2);
-  border-radius: 28px; display: grid; grid-template-columns: repeat(3, 1fr); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+#tabs { position: absolute; z-index: 5; left: 50%; bottom: var(--gap); width: min(100% - 48px, 432px); height: 56px; margin-left: calc(min(100% - 48px, 432px) / -2);
+  border-radius: 28px; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   background: linear-gradient(#ffffff24, #ffffff0a 45%, #ffffff14), #1a255c8c;
-  -webkit-backdrop-filter: blur(14px) saturate(1.8); backdrop-filter: blur(14px) saturate(1.8);
-  box-shadow: 0 10px 30px #060b2673, 0 2px 6px #060b2640; transition: transform .35s cubic-bezier(.3, 1.4, .5, 1); }
+  -webkit-backdrop-filter: saturate(1.8) blur(16px); backdrop-filter: saturate(1.8) blur(16px);
+  box-shadow: 0 10px 30px #060b2673, 0 2px 6px #060b2640, inset 0 0 0 1px #ffffff24, inset 1px 1px 0 #ffffff73, inset -1px -1px 0 #ffffff40; }
 #tabs[hidden] { display: none; }
-#tabs::before, #tabs .thumb::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
-  background: linear-gradient(155deg, #ffffffb3, #ffffff26 32%, #ffffff14 62%, #ffffff80);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-#tabs button { position: relative; border-radius: 24px; font-weight: 600; color: var(--soft); transition: color .2s; }
-#tabs button.on { color: #fff; font-weight: 700; }
-#tabs .thumb { position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / 3); border-radius: 24px;
-  background: linear-gradient(#ffffff47, #ffffff24); box-shadow: inset 0 1px 6px #ffffff33, 0 2px 8px #060b2640;
-  transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .42s cubic-bezier(.3, 1.35, .5, 1), background .2s; }
-#tabs.held { transform: scale(1.02); }
-#tabs.held .thumb { transform: translateX(calc(var(--i, 0) * 100%)) scale(1.07, 1.17); }
-#tabs.drag .thumb { transition-duration: .12s, .2s; transition-timing-function: ease-out; }
+#tabs .toolbar-pane { position: relative; height: 100%; border-radius: inherit; display: grid; grid-template-columns: repeat(3, 1fr); }
+#tabs button { position: relative; border-radius: 24px; font-weight: 600; color: var(--soft); }
+#tabs button.tab-link-active { color: #fff; font-weight: 700; }
+/* The pill: tabbar.js moves it; its two faces (at rest, held) cross-fade and grow inside it. */
+.tab-link-highlight { position: absolute; left: 0; top: 0; width: calc(100% / 3); height: 100%; border-radius: inherit; transition: transform .3s; }
+.tab-link-highlight::before, .tab-link-highlight::after { content: ""; position: absolute; inset: 4px; border-radius: inherit; transition: scale .3s, opacity .3s; }
+.tab-link-highlight::before { background: linear-gradient(#ffffff47, #ffffff29); box-shadow: inset 0 0 0 1px #ffffff1f, inset 1px 1px 0 #ffffff80, inset -1px -1px 0 #ffffff4d; }
+.tab-link-highlight::after { opacity: 0; background: #ffffff1f; box-shadow: 0 6px 18px #060b2659, inset 0 0 0 1px #ffffff40, inset 1px 1px 1px #ffffffb3, inset -1px -1px 1px #ffffff80, inset 0 0 14px #ffffff2e; }
+.tab-link-highlight-pressed { transition-duration: .12s; }
+.tab-link-highlight-pressed::before { opacity: 0; scale: 1.25; }
+.tab-link-highlight-pressed::after { opacity: 1; scale: 1.25; }
 
 /* login */
 .login { padding: 26px 20px 0; }
@@ -197,4 +196,4 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 .below-bar { --gap: max(28px, env(safe-area-inset-bottom)); }
 .below-bar #sky::before { content: ""; position: absolute; inset: 0 0 auto; height: 110px; background: linear-gradient(var(--bg), #101a4600); }
 @media (max-height: 700px) { .hero { min-height: 0; padding-bottom: 28vh; } }
-@media (prefers-reduced-motion: reduce) { #toast, #tabs, #tabs .thumb, .settle .wrap, .settle #sky, .settle #ptr { transition: none; } #ptr.busy .glow { animation: none; stroke-dasharray: 1; } }
+@media (prefers-reduced-motion: reduce) { #toast, .tab-link-highlight, .tab-link-highlight::before, .tab-link-highlight::after, .settle .wrap, .settle #sky, .settle #ptr { transition: none; } #ptr.busy .glow { animation: none; stroke-dasharray: 1; } }
