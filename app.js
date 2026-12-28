@@ -31,6 +31,7 @@ let toastTimer;
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
+const $tabButtons = [...$tabs.querySelectorAll('button')];
 const $sky = document.getElementById('sky');
 
 // ---------------------------------------------------------------- helpers
@@ -388,16 +389,54 @@ function render() {
   const drafts = new Map([...$app.querySelectorAll('.card[data-id] textarea')].map((t) => [t.closest('.card').dataset.id, t.value]));
   $app.innerHTML = `<div class="wrap">${view === 'week' ? weekView() : view === 'month' ? monthView() : dayView()}</div>`;
   for (const [id, v] of drafts) { const t = $app.querySelector(`.card[data-id="${id}"] textarea`); if (!t) continue; if (t.value !== v) t.closest('details').open = true; t.value = v; }
-  for (const b of $tabs.querySelectorAll('button')) b.classList.toggle('on', b.dataset.view === view);
+  $tabButtons.forEach((b, i) => {
+    const on = b.dataset.view === view;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+    if (on) $tabs.style.setProperty('--i', i);
+  });
 }
 
 // ---------------------------------------------------------------- events
-$tabs.addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-view]');
-  if (!b) return;
+function openTab(b) {
   view = b.dataset.view; focus = today();
   render(); $app.scrollTo(0, 0);
+}
+let tabDrag = null, tabDragEnd = 0; // { id, x, at, moved }
+$tabs.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-view]');
+  if (b && Date.now() - tabDragEnd > 350) openTab(b); // not the click that ends a drag
 });
+
+// Like the iOS tab bar: the glass pill lifts under a finger, follows it, and settles on the nearest tab.
+$tabs.addEventListener('pointerdown', (e) => {
+  if (tabDrag || e.button) return;
+  tabDrag = { id: e.pointerId, x: e.clientX, at: null, moved: false };
+  $tabs.classList.add('held');
+});
+addEventListener('pointermove', (e) => {
+  if (e.pointerId !== tabDrag?.id) return;
+  if (!tabDrag.moved && Math.abs(e.clientX - tabDrag.x) < 8) return;
+  tabDrag.moved = true;
+  const { left, width } = $tabs.getBoundingClientRect(), cell = (width - 8) / 3;
+  tabDrag.at = Math.min(Math.max((e.clientX - left - 4) / cell - .5, 0), 2);
+  $tabs.classList.add('drag');
+  $tabs.style.setProperty('--i', tabDrag.at);
+  $tabButtons.forEach((b, i) => b.classList.toggle('on', i === Math.round(tabDrag.at)));
+});
+function dropTab(e) {
+  if (e.pointerId !== tabDrag?.id) return;
+  const { moved, at } = tabDrag;
+  tabDrag = null;
+  $tabs.classList.remove('held', 'drag');
+  if (!moved) return;
+  tabDragEnd = Date.now();
+  const b = $tabButtons[Math.round(at)];
+  if (e.type === 'pointerup' && b.dataset.view !== view) openTab(b);
+  else render();
+}
+addEventListener('pointerup', dropTab);
+addEventListener('pointercancel', dropTab);
 
 $app.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
