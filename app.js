@@ -379,7 +379,10 @@ function loginView() {
     </form></section>`;
 }
 
+const viewHTML = () => (view === 'week' ? weekView() : view === 'month' ? monthView() : dayView());
+
 function render() {
+  if (swipe) { swipe.stale = true; return; } // redraw when the swipe has settled
   const signedIn = isSignedIn();
   $tabs.hidden = !signedIn;
   $sky.className = signedIn && view !== 'day' ? 'plain' : 'photo';
@@ -389,7 +392,7 @@ function render() {
   }
   // Preserve unsaved note text across re-renders.
   const drafts = new Map([...$app.querySelectorAll('.card[data-id] textarea')].map((t) => [t.closest('.card').dataset.id, t.value]));
-  $app.innerHTML = `<div class="wrap">${view === 'week' ? weekView() : view === 'month' ? monthView() : dayView()}</div>`;
+  $app.innerHTML = `<div class="wrap">${viewHTML()}</div>`;
   for (const [id, v] of drafts) { const t = $app.querySelector(`.card[data-id="${id}"] textarea`); if (!t) continue; if (t.value !== v) t.closest('details').open = true; t.value = v; }
   $tabButtons.forEach((b, i) => {
     const on = b.dataset.view === view;
@@ -401,6 +404,7 @@ function render() {
 
 // ---------------------------------------------------------------- events
 function openTab(b) {
+  finishSwipe();
   view = b.dataset.view; focus = today();
   render(); $app.scrollTo(0, 0);
 }
@@ -413,6 +417,8 @@ $tabs.addEventListener('click', (e) => {
 $app.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
+  if (b.matches('.nav > button')) { flip(b === b.parentElement.firstElementChild ? -1 : 1); return; }
+  finishSwipe();
   const id = Number(b.closest('.card')?.dataset.id);
   switch (b.dataset.act) {
     case 'go': focus = b.dataset.to; render(); break;
@@ -467,7 +473,7 @@ document.addEventListener('visibilitychange', () => {
 
 // Touch gestures: horizontal swipe = previous/next day, week or month;
 // pull down at the top = refresh (iOS standalone PWAs have neither built in).
-const PTR_TRIGGER = 48, PTR_HOLD = 52, SWIPE_TRIGGER = 60;
+const PTR_TRIGGER = 48, PTR_HOLD = 52, SWIPE_TRIGGER = 0.28; // the last is a share of the page's width
 // The Timpanogos ridge: drawn by the pull, lit from left to right while syncing.
 const RIDGE = 'M2 24 14 15 18 17 30 8 35 11 43 4 49 9 55 6 64 13 70 12 82 24';
 const $ptr = Object.assign(document.createElement('div'), { id: 'ptr',
@@ -492,7 +498,7 @@ async function refresh() {
   setPull(0);
   $ptr.classList.remove('busy');
 }
-let g = null; // { x, y, t, mode: null | 'h' | 'v', dx, dy, atTop }
+let g = null; // { x, y, mode: null | 'h' | 'v', dx, dy, from, trail, atTop }
 
 function step(dir) {
   if (view === 'week') focus = addDays(weekStart(focus), 7 * dir);
@@ -500,35 +506,131 @@ function step(dir) {
   else focus = addDays(focus, dir);
 }
 
-function slide(dir) {
+// The page beside the current one follows the finger, then one spring settles both. Every frame draws all of it from
+// swipe.x (px, negative = towards the next page), so nothing can drift apart.
+let swipe = null; // { x, speed, to, W, pane, title, sides: { [-1 | 1]: { pane, title } }, raf, last, stale }
+
+function startSwipe(x = 0) {
   const pane = $app.querySelector('.pane');
-  pane.style.transition = 'transform .16s ease-in';
-  pane.style.transform = `translateX(${-dir * 100}%)`;
-  setTimeout(() => {
-    step(dir); render(); $app.scrollTo(0, 0);
-    const next = $app.querySelector('.pane');
-    next.style.transform = `translateX(${dir * 100}%)`;
-    next.getBoundingClientRect(); // force layout so the slide-in animates
-    next.style.transition = 'transform .18s ease-out';
-    next.style.transform = '';
-  }, 160);
+  swipe = { x, speed: 0, to: 0, W: pane.offsetWidth, pane, title: $app.querySelector('.top h1'), sides: {}, raf: 0, last: 0, stale: false };
+}
+
+// Builds the page before (-1) or after (1) the current one, off to its side.
+function side(dir) {
+  if (swipe.sides[dir]) return swipe.sides[dir];
+  const at = focus;
+  step(dir);
+  const t = document.createElement('template');
+  t.innerHTML = viewHTML();
+  focus = at;
+  const pane = t.content.querySelector('.pane'), h = t.content.querySelector('.top h1');
+  pane.classList.add('beside');
+  pane.setAttribute('aria-hidden', 'true');
+  pane.style.top = `${swipe.pane.offsetTop}px`;
+  swipe.pane.after(pane);
+  let title = null;
+  if (h.textContent !== swipe.title.textContent) {
+    title = h;
+    title.removeAttribute('data-act');
+    title.setAttribute('aria-hidden', 'true');
+    swipe.title.after(title);
+  }
+  return (swipe.sides[dir] = { pane, title });
+}
+
+function drawSwipe() {
+  const { x, W, pane, title, sides } = swipe;
+  const dir = x < 0 ? 1 : -1, p = Math.min(Math.abs(x) / W, 1);
+  if (x) side(dir);
+  pane.style.transform = `translate3d(${x}px,0,0)`;
+  // The top row stays put: the date and the title fade from one page's to the other's.
+  const out = Math.max(1 - p * 2, 0), into = Math.max(p * 2 - 1, 0);
+  const row = (el, px, o) => { const n = el.querySelector('.nav'); n.style.transform = `translateX(${-px}px)`; n.querySelector('.label').style.opacity = o; };
+  row(pane, x, out);
+  for (const d of [-1, 1]) {
+    if (!sides[d]) continue;
+    const at = x + d * W, o = d === dir ? into : 0;
+    sides[d].pane.style.transform = `translate3d(${at}px,0,0)`;
+    row(sides[d].pane, at, o);
+    if (sides[d].title) sides[d].title.style.opacity = o;
+  }
+  title.style.opacity = sides[dir]?.title ? out : 1;
+}
+
+function settle(to, speed = swipe.speed) {
+  Object.assign(swipe, { to, speed, last: performance.now() });
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { finishSwipe(); return; }
+  const frame = (now) => {
+    const s = swipe, dt = Math.min(now - s.last, 24) / 6000, w = 17;
+    s.last = now;
+    for (let i = 0; i < 6; i++) { s.speed += ((s.to - s.x) * w * w - s.speed * 2 * w) * dt; s.x += s.speed * dt; }
+    if (Math.abs(s.to - s.x) < 0.5 && Math.abs(s.speed) < 20) { finishSwipe(); return; }
+    drawSwipe();
+    s.raf = requestAnimationFrame(frame);
+  };
+  cancelAnimationFrame(swipe.raf);
+  swipe.raf = requestAnimationFrame(frame);
+}
+
+// Ends the swipe where it was heading. Returns how far the page on screen still was from its place.
+function finishSwipe() {
+  if (!swipe) return 0;
+  const { x, to, raf, stale, pane, title, sides } = swipe;
+  cancelAnimationFrame(raf);
+  swipe = null;
+  if (to) step(to < 0 ? 1 : -1);
+  if (to || stale) render();
+  else {
+    for (const s of Object.values(sides)) { s.pane.remove(); s.title?.remove(); }
+    pane.style.transform = ''; title.style.opacity = '';
+    pane.querySelector('.nav').style.transform = ''; pane.querySelector('.nav .label').style.opacity = '';
+  }
+  return x - to;
+}
+
+// The arrows: the same move without a finger.
+function flip(dir) {
+  const left = finishSwipe();
+  startSwipe(left);
+  settle(-dir * swipe.W, 0);
 }
 
 $app.addEventListener('touchstart', (e) => {
   if (!isSignedIn() || e.touches.length > 1 || $ptr.classList.contains('busy') || e.target.closest('textarea, input')) { g = null; return; }
   const t = e.touches[0];
-  g = { x: t.clientX, y: t.clientY, t: Date.now(), mode: null, dx: 0, dy: 0, atTop: $app.scrollTop <= 0 && !syncing };
+  if (swipe && !e.target.closest('.nav > button')) {
+    // Swiping again before the last one settled: count that one, and carry on from where the page is.
+    const left = finishSwipe();
+    if (!e.target.isConnected) { // redrawn: this touch now only reports to its old element
+      e.target.addEventListener('touchmove', moveGesture, { passive: false });
+      e.target.addEventListener('touchend', () => endGesture());
+      e.target.addEventListener('touchcancel', () => endGesture(true));
+    }
+    startSwipe(left);
+    settle(0);
+  }
+  g = { x: t.clientX, y: t.clientY, mode: null, dx: 0, dy: 0, from: 0, trail: [], atTop: $app.scrollTop <= 0 && !syncing };
 }, { passive: true });
 
-$app.addEventListener('touchmove', (e) => {
+function moveGesture(e) {
   if (!g) return;
   const t = e.touches[0];
   g.dx = t.clientX - g.x; g.dy = t.clientY - g.y;
-  if (!g.mode && Math.hypot(g.dx, g.dy) > 10) g.mode = Math.abs(g.dx) > Math.abs(g.dy) ? 'h' : 'v';
+  if (!g.mode && Math.hypot(g.dx, g.dy) > 10) {
+    g.mode = Math.abs(g.dx) > Math.abs(g.dy) ? 'h' : 'v';
+    if (g.mode === 'h') {
+      if (!swipe) startSwipe();
+      cancelAnimationFrame(swipe.raf);
+      g.from = swipe.x - g.dx; // no jump when the swipe is recognized
+    }
+  }
   if (g.mode === 'h') {
-    e.preventDefault(); // keep the page from scrolling while swiping sideways
-    const pane = $app.querySelector('.pane');
-    if (pane) { pane.style.transition = 'none'; pane.style.transform = `translateX(${g.dx}px)`; }
+    if (e.cancelable) e.preventDefault(); // keep the page from scrolling while swiping sideways
+    const now = performance.now();
+    g.trail = [...g.trail.filter((p) => now - p.t < 90), { t: now, x: t.clientX }];
+    swipe.x = Math.min(Math.max(g.from + g.dx, -swipe.W), swipe.W);
+    cancelAnimationFrame(swipe.raf);
+    swipe.raf = requestAnimationFrame(drawSwipe);
   } else if (g.atTop && (g.mode === 'v' ? g.dy > 0 || pull > 0 : g.dy > Math.abs(g.dx))) {
     if (e.cancelable) e.preventDefault(); // no native rubber band on top of ours
     if (g.mode !== 'v') return;
@@ -536,17 +638,21 @@ $app.addEventListener('touchmove', (e) => {
     setPull(110 * (1 - Math.exp(-Math.max(g.dy - 10, 0) / 160))); // gets heavier the further you pull
     $ptr.classList.toggle('ready', pull >= PTR_TRIGGER);
   }
-}, { passive: false });
+}
+$app.addEventListener('touchmove', moveGesture, { passive: false });
 
 function endGesture(cancelled = false) {
   if (!g) return;
-  const { mode, dx, t } = g;
+  const { mode, trail, dx } = g;
   g = null;
   if (mode === 'h') {
-    const fast = Math.abs(dx) > 30 && Date.now() - t < 250;
-    if (Math.abs(dx) > SWIPE_TRIGGER || fast) return slide(dx < 0 ? 1 : -1);
-    const pane = $app.querySelector('.pane');
-    if (pane) { pane.style.transition = 'transform .18s ease-out'; pane.style.transform = ''; }
+    const a = trail[0], b = trail[trail.length - 1], now = performance.now();
+    const speed = !cancelled && b.t - a.t > 8 && now - b.t < 60 ? ((b.x - a.x) / (b.t - a.t)) * 1000 : 0; // px/s; 0 if the finger rested
+    // Turn the page after a long enough drag or any quick flick, unless the finger was heading back.
+    // Judged by the finger, not by where the page is: it may still be arriving from the swipe before.
+    const dir = Math.sign(dx), along = speed * dir;
+    const turn = !cancelled && along > -200 && (along > 300 || Math.abs(dx) > swipe.W * SWIPE_TRIGGER);
+    settle(turn ? dir * swipe.W : 0, speed);
   } else if (pull > 0) {
     $ptr.classList.remove('ready');
     if (pull >= PTR_TRIGGER && !cancelled) return void refresh();

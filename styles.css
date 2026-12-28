@@ -35,6 +35,9 @@ body {
 body { padding-top: var(--safe); }
 .wrap { max-width: 480px; margin: 0 auto; padding-bottom: calc(var(--gap) + 72px); }  /* the last line clears the floating tabs */
 .pane { will-change: transform; }
+/* the next or previous page while swiping (app.js) */
+.pane.beside { position: absolute; left: 0; width: 100%; pointer-events: none; }
+.pane.beside .nav > button { visibility: hidden; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 button:disabled { opacity: .5; }
 button:focus-visible, summary:focus-visible, a:focus-visible, textarea:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -47,7 +50,10 @@ summary::-webkit-details-marker { display: none; }
 /* header */
 .top { padding: 10px 20px 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
 h1 { font-size: 30px; line-height: 1.15; font-weight: 700; margin: 0; }
-.top .days { font-size: 20px; font-weight: 600; color: #ffe3ee; font-variant-numeric: tabular-nums; }
+.top h1, .top .days, .top .ask { grid-row: 1; }
+.top h1 { grid-column: 1; }
+.top .ask { grid-column: 3; }
+.top .days { grid-column: 2; font-size: 20px; font-weight: 600; color: #ffe3ee; font-variant-numeric: tabular-nums; }
 .top .ask { justify-self: end; width: 44px; height: 44px; margin: -4px -8px -4px 0; display: grid; place-items: center; color: #ffe3ee; }
 .top .ask .ic { width: 26px; height: 26px; }
 .nav { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px; height: 48px; }
