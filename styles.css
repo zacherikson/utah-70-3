@@ -153,20 +153,16 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 .tab-links { --hole: #000 var(--from, 0%), #0000 var(--from, 0%), #0000 var(--to, 0%), #000 var(--to, 0%);
   -webkit-mask-image: linear-gradient(90deg, var(--hole)); mask-image: linear-gradient(90deg, var(--hole)); }
 .tab-links button { border-radius: 24px; color: var(--soft); }
-/* The pill: tabbar.js moves it; its two faces (at rest, held) cross-fade and grow inside it, and so does the lens. */
-.tab-link-highlight { position: absolute; left: 0; top: 0; width: calc(100% / 3); height: 100%; border-radius: inherit; pointer-events: none; transition: transform .3s; }
-.tab-link-highlight::before, .tab-link-highlight::after { content: ""; position: absolute; inset: 4px; border-radius: inherit; transition: scale .3s, opacity .3s; }
-.tab-link-highlight::before { background: linear-gradient(#ffffff47, #ffffff29); box-shadow: inset 0 0 0 1px #ffffff1f, inset 1px 1px 0 #ffffff80, inset -1px -1px 0 #ffffff4d; }
-.tab-link-highlight::after { opacity: 0; background: #ffffff1f; box-shadow: 0 6px 18px #060b2659, inset 0 0 0 1px #ffffff40, inset 1px 1px 1px #ffffffb3, inset -1px -1px 1px #ffffff80, inset 0 0 14px #ffffff2e; }
+/* The pill. tabbar.js sets its place, --lift (0 resting, 1 held) and --scale every frame, so nothing here has a transition.
+   Its two faces cross-fade as it lifts. */
+.tab-link-highlight { position: absolute; left: 0; top: 0; width: calc(100% / 3); height: 100%; border-radius: inherit; pointer-events: none; will-change: transform; }
+.tab-link-highlight::before, .tab-link-highlight::after, .lens { position: absolute; inset: 4px; border-radius: inherit; transform: scale(var(--scale, 1)); }
+.tab-link-highlight::before { content: ""; opacity: calc(1 - var(--lift, 0)); background: linear-gradient(#ffffff47, #ffffff29); box-shadow: inset 0 0 0 1px #ffffff1f, inset 1px 1px 0 #ffffff80, inset -1px -1px 0 #ffffff4d; }
+.tab-link-highlight::after { content: ""; opacity: var(--lift, 0); background: #ffffff1f; box-shadow: 0 6px 18px #060b2659, inset 0 0 0 1px #ffffff40, inset 1px 1px 1px #ffffffb3, inset -1px -1px 1px #ffffff80, inset 0 0 14px #ffffff2e; }
 /* The lens: a bright copy of the labels, clipped to the pill. Growing the lens magnifies it, with a slight color fringe like glass. */
-.lens { position: absolute; inset: 4px; border-radius: inherit; overflow: hidden; transition: scale .3s; }
-.lens-row { position: absolute; left: -4px; top: -4px; width: calc((100% + 8px) * 3); height: calc(100% + 8px); color: #fff; transition: transform .3s; }
-.lens-row b { display: grid; place-items: center; font-weight: inherit; transition: text-shadow .2s; }
-.tab-link-highlight-pressed, .tab-link-highlight-pressed .lens-row { transition-duration: .12s; }
-.tab-link-highlight-pressed::before { opacity: 0; scale: 1.25; }
-.tab-link-highlight-pressed::after { opacity: 1; scale: 1.25; }
-.tab-link-highlight-pressed .lens { scale: 1.25; }
-.tab-link-highlight-pressed .lens-row b { text-shadow: -.8px 0 1px #86b6ffcc, .8px 0 1px #ff6fa8cc; }
+.lens { overflow: hidden; }
+.lens-row { position: absolute; left: -4px; top: -4px; width: calc((100% + 8px) * 3); height: calc(100% + 8px); color: #fff; }
+.lens-row b { display: grid; place-items: center; font-weight: inherit; text-shadow: calc(var(--lift, 0) * -.8px) 0 1px rgb(134 182 255 / calc(var(--lift, 0) * .8)), calc(var(--lift, 0) * .8px) 0 1px rgb(255 111 168 / calc(var(--lift, 0) * .8)); }
 
 /* login */
 .login { padding: 26px 20px 0; }
@@ -204,4 +200,4 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 .below-bar { --gap: max(28px, env(safe-area-inset-bottom)); }
 .below-bar #sky::before { content: ""; position: absolute; inset: 0 0 auto; height: 110px; background: linear-gradient(var(--bg), #101a4600); }
 @media (max-height: 700px) { .hero { min-height: 0; padding-bottom: 28vh; } }
-@media (prefers-reduced-motion: reduce) { #toast, .tab-link-highlight, .tab-link-highlight::before, .tab-link-highlight::after, .lens, .lens-row, .lens-row b, .settle .wrap, .settle #sky, .settle #ptr { transition: none; } #ptr.busy .glow { animation: none; stroke-dasharray: 1; } }
+@media (prefers-reduced-motion: reduce) { #toast, .settle .wrap, .settle #sky, .settle #ptr { transition: none; } #ptr.busy .glow { animation: none; stroke-dasharray: 1; } }

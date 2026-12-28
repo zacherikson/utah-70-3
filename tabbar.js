@@ -1,6 +1,6 @@
-/* Draggable tab bar highlight from Framework7 (src/core/components/toolbar/tabbar-highlight.js at 98e6fa4).
-Changes: no ssr-window import; a tap on the open tab also clicks it (it goes back to today); the pill is a lens
-(place, trackHole): it carries its own bright copy of the labels, which grows with the pill.
+/* Draggable tab bar highlight, based on Framework7 (src/core/components/toolbar/tabbar-highlight.js at 98e6fa4).
+The touch handling is Framework7's. The motion is ours: one spring per frame moves the pill, the lens and the cut-out in
+the labels together. (CSS transitions drifted apart on iPhone, and jumped when a tap changed their target midway.)
 
 The MIT License (MIT)
 
@@ -24,168 +24,133 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
-// Moves the pill to x (px or %), and its copy of the labels the same distance back, so the copy stays exactly over the
-// real labels. Both get the same transition, so they stay together while they move.
-const place = (highlightEl, x, unit, timing = '') => {
-  const rowEl = highlightEl.querySelector('.lens-row');
-  highlightEl.style.transform = `translateX(${x}${unit})`;
-  highlightEl.style.transitionTimingFunction = timing;
-  if (!rowEl) return; // older cached index.html
-  rowEl.style.transform = `translateX(${unit === '%' ? -x / rowEl.children.length : -x}${unit})`;
-  rowEl.style.transitionTimingFunction = timing;
-  trackHole(highlightEl);
-};
+const LENS = 0.25; // how much the pill grows, and magnifies, while held
 
-// The real labels are cut away where the lens is, or they would show through behind the larger copy.
-let holeRaf = 0;
-let holeEnd = 0;
-const trackHole = (highlightEl) => {
-  holeEnd = performance.now() + 500; // longer than the longest transition
-  if (holeRaf) return;
-  const linksEl = highlightEl.parentElement.querySelector('.tab-links');
-  const lensEl = highlightEl.querySelector('.lens');
-  const step = () => {
-    const pane = linksEl.getBoundingClientRect();
-    const lens = lensEl.getBoundingClientRect();
-    if (pane.width) {
-      linksEl.style.setProperty('--from', `${((lens.left - pane.left) / pane.width) * 100}%`);
-      linksEl.style.setProperty('--to', `${((lens.right - pane.left) / pane.width) * 100}%`);
-    }
-    holeRaf = performance.now() < holeEnd || highlightEl.classList.contains('tab-link-highlight-pressed')
-      ? requestAnimationFrame(step) : 0;
+// The pill's position (in tabs: 0 = first) and lift (0 = resting, 1 = held), drawn from these numbers alone.
+const createPill = (el) => {
+  const pillEl = el.querySelector('.tab-link-highlight');
+  const rowEl = el.querySelector('.lens-row');
+  const linksEl = el.querySelector('.tab-links');
+  const count = rowEl.children.length;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const at = { v: 0, speed: 0, to: 0 };
+  const lift = { v: 0, speed: 0, to: 0 };
+  let raf = 0;
+  let last = 0;
+  let placed = false;
+  let dragSince = 0; // 0 = not following a finger
+
+  const draw = () => {
+    const scale = 1 + LENS * lift.v;
+    pillEl.style.transform = `translateX(${at.v * 100}%)`;
+    rowEl.style.transform = `translateX(${(-at.v * 100) / count}%)`; // stays over the real labels
+    pillEl.style.setProperty('--lift', Math.min(Math.max(lift.v, 0), 1));
+    pillEl.style.setProperty('--scale', scale);
+    // The real labels are cut away where the lens is, or they would show behind its larger copy.
+    const mid = ((at.v + 0.5) / count) * 100;
+    const half = `(${50 / count}% - 4px) * ${scale}`;
+    linksEl.style.setProperty('--from', `calc(${mid}% - ${half})`);
+    linksEl.style.setProperty('--to', `calc(${mid}% + ${half})`);
   };
-  step();
-};
 
-// Shows tab number i as the open one.
-export const placeHighlight = (highlightEl, i) => place(highlightEl, i * 100, '%');
+  const pull = (s, stiffness, damping, dt) => {
+    s.speed += ((s.to - s.v) * stiffness - s.speed * damping) * dt;
+    s.v += s.speed * dt;
+  };
+  const resting = (s) => Math.abs(s.to - s.v) < 0.001 && Math.abs(s.speed) < 0.01;
 
-const startAnimation = (data) => {
-  data.raf = requestAnimationFrame(() => {
-    if (data.setTransform === null) return;
-    const highlightEl = data.highlightEl;
-    if (!highlightEl) return;
-    place(highlightEl, data.setTransform, 'px', 'ease-out');
-    data.setTransform = null;
-  });
-};
+  const step = (now) => {
+    // A slow frame (the page redraws on a tap) must not make the pill skip ahead.
+    const dt = Math.min(now - last, 24) / 1000;
+    last = now;
+    // Under a finger the spring tightens over the first moments, so the pill glides to the finger, then sticks to it.
+    const grip = dragSince ? Math.min((now - dragSince) / 200, 1) : 0;
+    const w = 19 + grip * 46;
+    for (let i = 0; i < 6; i += 1) {
+      pull(at, w * w, 2 * (0.86 + grip * 0.14) * w, dt / 6);
+      pull(lift, 560, 38, dt / 6);
+    }
+    if (resting(at) && resting(lift) && !dragSince) {
+      at.v = at.to; lift.v = lift.to; at.speed = 0; lift.speed = 0;
+      raf = 0;
+    } else raf = requestAnimationFrame(step);
+    draw();
+  };
+  const run = () => {
+    if (calm.matches || !placed) {
+      at.v = at.to; lift.v = calm.matches ? 0 : lift.to; at.speed = 0;
+      placed = true;
+      draw();
+    } else if (!raf) {
+      last = performance.now();
+      raf = requestAnimationFrame(step);
+    }
+  };
 
-const stopAnimation = (data) => {
-  cancelAnimationFrame(data.raf);
-};
-
-const setHighlightOnTouch = (data, e) => {
-  const { rect, linkEls, highlightEl } = data;
-  if (!highlightEl) return;
-  const { clientX } = e;
-  const highlightWidth = rect.width / linkEls.length;
-  const leftOffset = clientX - rect.left - highlightWidth / 2;
-  const minLeft = 0;
-  const maxLeft = rect.width - highlightWidth;
-  const translateX = Math.max(minLeft, Math.min(leftOffset, maxLeft));
-  const linkCenters = [...linkEls].map((el, index) => {
-    return index * highlightWidth + highlightWidth / 2;
-  });
-
-  const closestLinkCenter = linkCenters.reduce((prev, curr) => {
-    const highlightCenter = translateX + highlightWidth / 2;
-    return Math.abs(curr - highlightCenter) < Math.abs(prev - highlightCenter) ? curr : prev;
-  }, linkCenters[0]);
-  const closestLinkIndex = linkCenters.indexOf(closestLinkCenter);
-  data.newActiveIndex = closestLinkIndex;
-  highlightEl.classList.add('tab-link-highlight-pressed');
-
-  data.setTransform = translateX;
-  startAnimation(data);
-};
-
-const unsetHighlightOnTouch = (data) => {
-  cancelAnimationFrame(data.raf);
-  data.setTransform = null;
-  const { highlightEl } = data;
-  if (!highlightEl) return;
-  highlightEl.classList.remove('tab-link-highlight-pressed');
-  const { activeIndex, newActiveIndex, linkEls, moved } = data;
-  if (activeIndex !== newActiveIndex || !moved) {
-    linkEls[newActiveIndex].click();
-  }
-  placeHighlight(highlightEl, newActiveIndex);
+  return {
+    held: false,
+    show(i) { dragSince = 0; at.to = i; run(); },
+    follow(u) { dragSince ||= performance.now(); at.to = u; run(); },
+    hold(on) { this.held = on; lift.to = on ? 1 : 0; if (!on) dragSince = 0; run(); },
+  };
 };
 
 export const initTabbarHighlight = (el) => {
-  if (!el) return;
-  if (el.classList.contains('tabbar-scrollable')) {
-    return;
-  }
-  const highlightEl = el.querySelector('.tab-link-highlight');
-  const toolbarPaneEl = el.querySelector('.toolbar-pane');
-  if (!highlightEl || !toolbarPaneEl) return;
-  const data = {
-    el,
-    highlightEl,
-    touched: false,
-    moved: false,
-    rect: null,
-    setTransform: null,
-    raf: null,
-  };
-  el.f7ToolbarHighlightData = data;
-  el.f7ToolbarOnPointer = (e) => {
+  const pill = createPill(el);
+  const linkEls = [...el.querySelectorAll('.tab-link')];
+  let touched = false;
+  let moved = false;
+  let startX = 0;
+  let rect = null;
+  let activeIndex = 0;
+  let newActiveIndex = 0;
+
+  const onPointer = (e) => {
     if (e.type === 'touchstart') {
-      e.preventDefault();
+      e.preventDefault(); // iOS keeps its own gestures off the bar, so it doesn't cancel the drag
     }
     if (e.pointerType !== 'touch') return;
-    if (!el) return;
 
     if (e.type === 'pointerdown') {
-      data.linkEls = el.querySelectorAll('.tab-link');
-      data.activeIndex = [...data.linkEls].findIndex((link) =>
-        link.classList.contains('tab-link-active'),
-      );
-      data.startX = e.clientX;
-      data.moved = false;
-      data.rect = toolbarPaneEl.getBoundingClientRect();
-      data.touched = true;
-      setHighlightOnTouch(data, e);
-      startAnimation(data);
+      if (touched) return;
+      touched = true;
+      moved = false;
+      startX = e.clientX;
+      rect = el.getBoundingClientRect();
+      activeIndex = linkEls.findIndex((link) => link.classList.contains('tab-link-active'));
+      newActiveIndex = Math.min(Math.max(Math.floor(((e.clientX - rect.left) / rect.width) * linkEls.length), 0), linkEls.length - 1);
+      pill.hold(true);
+      pill.show(newActiveIndex); // a tap goes straight to the tab, not to where in it the finger is
     }
     if (e.type === 'pointermove') {
-      if (!data.touched) return;
-      if (Math.abs(e.clientX - data.startX) > 8) data.moved = true;
-      setHighlightOnTouch(data, e);
+      if (!touched) return;
+      if (Math.abs(e.clientX - startX) > 8) moved = true;
+      if (!moved) return;
+      const u = Math.min(Math.max(((e.clientX - rect.left) / rect.width) * linkEls.length - 0.5, 0), linkEls.length - 1);
+      newActiveIndex = Math.round(u);
+      pill.follow(u);
     }
     if (e.type === 'pointerup') {
-      if (!data.touched) return;
-      data.touched = false;
-      unsetHighlightOnTouch(data);
-      stopAnimation(data);
+      if (!touched) return;
+      touched = false;
+      pill.hold(false);
+      pill.show(newActiveIndex);
+      // Dragged back to where it started: keep the day or week shown.
+      if (activeIndex !== newActiveIndex || !moved) linkEls[newActiveIndex].click();
     }
     if (e.type === 'pointercancel') {
-      if (!data.touched) return;
-      data.touched = false;
-      data.moved = false;
-      data.setTransform = null;
-      stopAnimation(data);
-      if (highlightEl) {
-        highlightEl.classList.remove('tab-link-highlight-pressed');
-        placeHighlight(highlightEl, data.activeIndex);
-      }
+      if (!touched) return;
+      touched = false;
+      pill.hold(false);
+      pill.show(activeIndex);
     }
   };
-  el.addEventListener('touchstart', el.f7ToolbarOnPointer, { passive: false });
-  el.addEventListener('pointerdown', el.f7ToolbarOnPointer, { passive: false });
-  document.addEventListener('pointermove', el.f7ToolbarOnPointer, { passive: false });
-  document.addEventListener('pointerup', el.f7ToolbarOnPointer, { passive: false });
-  document.addEventListener('pointercancel', el.f7ToolbarOnPointer, { passive: false });
-};
+  el.addEventListener('touchstart', onPointer, { passive: false });
+  el.addEventListener('pointerdown', onPointer);
+  document.addEventListener('pointermove', onPointer);
+  document.addEventListener('pointerup', onPointer);
+  document.addEventListener('pointercancel', onPointer);
 
-export const destroyTabbarHighlight = (el) => {
-  if (!el || !el.f7ToolbarOnPointer) return;
-  el.removeEventListener('touchstart', el.f7ToolbarOnPointer);
-  el.removeEventListener('pointerdown', el.f7ToolbarOnPointer);
-  document.removeEventListener('pointermove', el.f7ToolbarOnPointer);
-  document.removeEventListener('pointerup', el.f7ToolbarOnPointer);
-  document.removeEventListener('pointercancel', el.f7ToolbarOnPointer);
-  el.f7ToolbarOnPointer = null;
-  el.f7ToolbarHighlightData = null;
+  // The app shows tab number i now.
+  return (i) => { if (!pill.held) pill.show(i); };
 };

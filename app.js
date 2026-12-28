@@ -1,4 +1,4 @@
-import { initTabbarHighlight, placeHighlight } from './tabbar.js';
+import { initTabbarHighlight } from './tabbar.js';
 import { isSignedIn, signIn, signOut, rest, SignedOut } from './api.js';
 import { ICONS } from './icons.js';
 
@@ -32,7 +32,7 @@ let toastTimer;
 
 const $app = document.getElementById('app');
 const $tabs = document.getElementById('tabs');
-const $pill = $tabs.querySelector('.tab-link-highlight');
+const showTab = initTabbarHighlight($tabs);
 const $tabButtons = [...$tabs.querySelectorAll('button')];
 const $sky = document.getElementById('sky');
 
@@ -395,7 +395,7 @@ function render() {
     const on = b.dataset.view === view;
     b.classList.toggle('tab-link-active', on);
     b.setAttribute('aria-pressed', on);
-    if (on && !$pill.classList.contains('tab-link-highlight-pressed')) placeHighlight($pill, i);
+    if (on) showTab(i);
   });
 }
 
@@ -409,7 +409,6 @@ $tabs.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-view]');
   if (b) openTab(b);
 });
-initTabbarHighlight($tabs);
 
 $app.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
