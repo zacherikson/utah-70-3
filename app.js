@@ -300,18 +300,21 @@ function weekView() {
     + `<section class="week">${days.map(row).join('')}</section></div>`;
 }
 
-// Month climb: one point per week, height = planned hours.
-function climb(weeks) {
+// Month climb: one point per week, height = planned hours, always on a scale of 0 to WEEK_MAX hours,
+// so a week is just as high in every month. `before` and `after` are the weeks next to the month: the line runs on to them.
+const WEEK_MAX = 15; // the plan's weekly limit (CLAUDE.md)
+function climb(weeks, before, after) {
   const W = 390, B = 172, s = W / weeks.length;
   const real = weeks.map((w) => w.min).filter(Boolean);
   const lo = Math.min(...real), hi = Math.max(...real);
-  const y = weeks.map((w) => (!w.min ? B - 14 : B - 30 - (hi - lo < 30 ? 50 : ((w.min - lo) / (hi - lo)) * 84)));
+  const high = (min) => B - 14 - Math.min(min / 60 / WEEK_MAX, 1) * 112;
+  const y = weeks.map((w) => high(w.min));
   const x = (i) => (i + 0.5) * s;
-  const line = curve([[-40, y[0] + 14], ...weeks.map((_, i) => [x(i), y[i]]), [W + 40, y[y.length - 1] + 12]], 0.45);
+  const line = curve([[x(-1), high(before)], ...weeks.map((_, i) => [x(i), y[i]]), [x(weeks.length), high(after)]], 0.45);
   return `<svg class="profile" viewBox="0 0 390 200" role="img" aria-label="Planned hours by week">
     <defs><linearGradient id="hm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a62c0"/><stop offset="1" stop-color="#3b377f"/></linearGradient></defs>
     <path d="M0 126C50 96 90 120 140 92C190 66 230 92 280 56C320 30 350 60 390 50V180H0Z" fill="#8a5cb0" opacity=".45"/>
-    <path d="${line}V${B}H-40Z" fill="url(#hm)"/><rect y="${B - 4}" width="390" height="40" fill="${INK}"/>
+    <path d="${line}V${B}H${x(-1)}Z" fill="url(#hm)"/><rect y="${B - 4}" width="390" height="40" fill="${INK}"/>
     <path d="${line}" fill="none" stroke="#fff3f8" stroke-width="2.5"/>
     ${weeks.map((w, i) => (w.min ? `<circle cx="${x(i)}" cy="${y[i]}" r="7" fill="#fff"/><text x="${x(i)}" y="${y[i] - 16}" class="min ${w.min === hi && hi > lo ? 'peak' : ''}">${(w.min / 60).toFixed(1)} h</text>` : '')
       + `<text x="${x(i)}" y="${B + 16}" class="wd">${fmt(w.start, { month: 'short', day: 'numeric' })}</text>`).join('')}</svg>`;
@@ -358,10 +361,11 @@ function monthView() {
     }
     weeks.push(week);
   } while (parse(d).getMonth() === month);
+  const weekMin = (start) => Array.from({ length: 7 }, (_, i) => minutes(map.get(addDays(start, i)) ?? [])).reduce((a, b) => a + b, 0);
   const back = f === addMonths(t, 0) ? '' : `<button class="link" data-act="go" data-to="${t}">This month</button>`;
   const legend = Object.keys(COLORS).filter((k) => ['swim', 'bike', 'run'].includes(k) || seen.has(k));
   return header('Month') + '<div class="pane">' + nav(fmt(f, { month: 'long', year: 'numeric' }), addMonths(f, -1), addMonths(f, 1), back)
-    + climb(weeks)
+    + climb(weeks, weekMin(addDays(weeks[0].start, -7)), weekMin(d))
     + `<div class="grid head">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((x) => `<span>${x}</span>`).join('')}</div>`
     + `<section class="grid ${weeks.length > 5 ? 'six' : ''}">${cells.join('')}</section>`
     + `<div class="legend"><b>${hours(total)}</b>${legend.map((k) => `<span><i style="background:${COLORS[k]}"></i>${SPORTS[k]}</span>`).join('')}</div></div>`

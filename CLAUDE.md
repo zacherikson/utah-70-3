@@ -56,7 +56,7 @@ A rest day is a `sport = 'rest'` row. An empty day has no rows.
 4. Don't change `athlete_notes` unless the athlete asks; it's the athlete's record. Leave `status` as `planned`.
 5. Every brick needs `run_min`, and it must change with `duration_min`. Clear it (null) if a brick becomes another sport.
    Keep `sort_order` contiguous within a day (0, 1, …).
-6. Coaching guardrails: at most 2 `hard` sessions per week (a race-type workout counts as hard), every 4th week is easy (~60–70% volume),
+6. Coaching guardrails: at most 15 planned hours in a week (the month chart's fixed scale, `WEEK_MAX` in `app.js`; change both together), at most 2 `hard` sessions per week (a race-type workout counts as hard), every 4th week is easy (~60–70% volume),
    no hard sessions on back-to-back days, build run volume gradually (≤ ~10%/week), and nothing heroic in the final 14 days before the race.
    Check training-day constraints with the athlete before moving sessions onto new days.
 7. The app reads the whole table, so changes show up on the next app open (no deploy needed).
