@@ -402,41 +402,46 @@ function openTab(b) {
   view = b.dataset.view; focus = today();
   render(); $app.scrollTo(0, 0);
 }
-let tabDrag = null, tabDragEnd = 0; // { id, x, at, moved }
+// Keyboard and VoiceOver. Fingers and the mouse are handled below; a mouse's own click (detail > 0) is skipped.
 $tabs.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-view]');
-  if (b && Date.now() - tabDragEnd > 350) openTab(b); // not the click that ends a drag
+  if (b && e.detail === 0) openTab(b);
 });
 
 // Like the iOS tab bar: the glass pill lifts under a finger, follows it, and settles on the nearest tab.
-$tabs.addEventListener('pointerdown', (e) => {
-  if (tabDrag || e.button) return;
-  tabDrag = { id: e.pointerId, x: e.clientX, at: null, moved: false };
+// Touch events with preventDefault, not pointer events: iOS may cancel a pointer drag to try its own gesture.
+let tabDrag = null; // { x, at, moved }
+const tabAt = (x) => {
+  const { left, width } = $tabs.getBoundingClientRect();
+  return Math.min(Math.max((x - left - 4) / ((width - 8) / 3) - .5, 0), 2);
+};
+function grabTabs(x) {
+  tabDrag = { x, at: tabAt(x), moved: false };
   $tabs.classList.add('held');
-});
-addEventListener('pointermove', (e) => {
-  if (e.pointerId !== tabDrag?.id) return;
-  if (!tabDrag.moved && Math.abs(e.clientX - tabDrag.x) < 8) return;
+}
+function dragTabs(x) {
+  if (!tabDrag || (!tabDrag.moved && Math.abs(x - tabDrag.x) < 5)) return;
   tabDrag.moved = true;
-  const { left, width } = $tabs.getBoundingClientRect(), cell = (width - 8) / 3;
-  tabDrag.at = Math.min(Math.max((e.clientX - left - 4) / cell - .5, 0), 2);
+  tabDrag.at = tabAt(x);
   $tabs.classList.add('drag');
   $tabs.style.setProperty('--i', tabDrag.at);
   $tabButtons.forEach((b, i) => b.classList.toggle('on', i === Math.round(tabDrag.at)));
-});
-function dropTab(e) {
-  if (e.pointerId !== tabDrag?.id) return;
-  const { moved, at } = tabDrag;
+}
+function dropTabs() {
+  if (!tabDrag) return;
+  const { moved, at } = tabDrag, b = $tabButtons[Math.round(at)];
   tabDrag = null;
   $tabs.classList.remove('held', 'drag');
-  if (!moved) return;
-  tabDragEnd = Date.now();
-  const b = $tabButtons[Math.round(at)];
-  if (e.type === 'pointerup' && b.dataset.view !== view) openTab(b);
-  else render();
+  if (moved && b.dataset.view === view) render(); // back where it started: keep the day or week shown
+  else openTab(b);
 }
-addEventListener('pointerup', dropTab);
-addEventListener('pointercancel', dropTab);
+$tabs.addEventListener('touchstart', (e) => { e.preventDefault(); if (e.touches.length === 1) grabTabs(e.touches[0].clientX); }, { passive: false });
+$tabs.addEventListener('touchmove', (e) => { e.preventDefault(); dragTabs(e.touches[0].clientX); }, { passive: false });
+$tabs.addEventListener('touchend', dropTabs);
+$tabs.addEventListener('touchcancel', dropTabs);
+$tabs.addEventListener('mousedown', (e) => { if (!e.button) grabTabs(e.clientX); });
+addEventListener('mousemove', (e) => dragTabs(e.clientX));
+addEventListener('mouseup', dropTabs);
 
 $app.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
