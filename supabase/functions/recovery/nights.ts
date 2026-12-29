@@ -56,9 +56,9 @@ export function nights(b: Record<string, unknown>): Night[] {
   if (sessions.length && hourOf(sessions[0].a) >= 2 && hourOf(sessions[0].a) < 12) sessions.shift();
   const hrv = hv.map((v, i) => ({ v: number(v), t: when(hs[i]) }));
   for (const s of sessions) {
-    if (hourOf(s.a) >= 9 && hourOf(s.a) < 18) continue; // a nap
+    if ((hourOf(s.a) >= 9 && hourOf(s.a) < 18) || s.ms < 2 * HOUR) continue; // a nap, or a doze on the couch
     const n = row(iso(s.b).slice(0, 10)), min = Math.round(s.ms / 6e4);
-    if (min < 1 || min <= (n.sleep_min ?? 0)) continue;
+    if (min <= (n.sleep_min ?? 0)) continue;
     const in_ = hrv.filter((h) => h.t >= s.a && h.t <= s.b + 6e4).map((h) => h.v);
     Object.assign(n, { sleep_min: min, sleep_start: iso(s.a), sleep_end: iso(s.b),
       hrv_ms: in_.length ? Math.round((in_.reduce((a, c) => a + c, 0) / in_.length) * 10) / 10 : undefined });
@@ -67,6 +67,9 @@ export function nights(b: Record<string, unknown>): Night[] {
   rv.map((v, i) => ({ v: number(v), t: when(rs[i]) })).sort((x, y) => x.t - y.t).forEach((r) => { row(iso(r.t).slice(0, 10)).resting_hr = Math.round(r.v); });
   return [...out.values()].filter((n) => n.sleep_min || n.resting_hr).sort((a, c) => (a.date < c.date ? -1 : 1));
 }
+
+// Every list has one item: the Shortcut's Find actions are limited to 1.
+export const limited = (b: Record<string, unknown>) => ['hrv', 'rhr', 'sleep'].every((k) => list(b[k]).length === 1);
 
 // What the Shortcut shows on the phone.
 export function summary(rows: Night[], today: string) {
