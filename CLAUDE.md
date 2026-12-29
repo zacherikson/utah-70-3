@@ -7,6 +7,7 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 - `index.html`, `app.js` (UI), `api.js` (auth + REST via `fetch`), `icons.js` (inline SVG icons), `sky.js` (which sky shows, from the calculated sunrise and sunset at Timpanogos), `score.js` (planned vs. actual and the scores; rules at the top of the file), `tabbar.js` (draggable tab pill; touch handling from Framework7, MIT), `styles.css`, `sw.js` (app-shell cache), `config.js` (URL + publishable key only)
 - `supabase/migrations/` — schema history; add a new file for every schema change and apply it with `apply_migration`
 - `supabase/functions/intervals/` — Edge Function that copies workouts from the athlete's Intervals.icu account into `activities` (key in the `INTERVALS_API_KEY` secret; never in this repo). Deployed separately with `deploy_edge_function`, JWT check off: it only answers the database's own token
+- `supabase/functions/recovery/` — Edge Function that receives Apple Health data from the athlete's iPhone Shortcut (`nights.ts` turns it into nights) and answers with a line the Shortcut shows. JWT check off: it wants the key made in the app (tap the page title 4 times); the database keeps only its SHA-256
 - `timp.webp` (Mount Timpanogos background, made by the athlete with ChatGPT; `icons/` are a square crop of it) is the sunset sky; `timp-dawn.webp`, `timp-midday.webp` and `timp-night.webp` are recolored from it and must line up with it exactly, `fonts/` (Figtree, SIL OFL)
 - Sport colors: `COLORS` in `app.js`. Page colors: variables in `styles.css`. Keep both matched to `timp.webp`.
 - The app's weeks run **Sunday to Saturday**, so on Sunday it shows the week ahead. Week and month views hide Sunday unless something other than rest is planned.
@@ -35,10 +36,12 @@ Plan changes are SQL through the Supabase MCP. Never put workouts, seeds or pers
 | `athlete_notes` text | athlete-written; don't overwrite |
 | `created_at`, `updated_at` | `updated_at` set by trigger |
 
-`activities` — completed workouts, copied hourly (pg_cron job `sync-activities`) from Intervals.icu, which gets them from COROS and Zwift. Never edit by hand; the next sync overwrites it.
+`activities` — completed workouts, copied hourly (pg_cron job `sync-activities`), and whenever the app opens or is pulled down (`sync_now`), from Intervals.icu, which gets them from COROS and Zwift. Never edit by hand; the next sync overwrites it.
 `id`, `start_local`, `date`, `sport` (`swim` `bike` `run` `strength` `other`), `type`, `source`, `moving_sec`, `elapsed_sec`, `distance_m`, `avg_hr`, `max_hr`, `avg_watts`, `is_duplicate` (same session recorded twice: leave out of totals).
 Sync right now: `select private.sync_activities();`, wait ~10 seconds, then read `activities`. More history: `private.sync_activities(60)` (days).
 The answer, including workouts blocked because they came through Strava (`blocked`), is in `net._http_response`. Don't store data from the Strava connector here: its terms cap storage at 7 days.
+
+`recovery` — one row per night: `date` (the morning he woke up), `hrv_ms` (SDNN, average while asleep), `resting_hr`, `sleep_min` (asleep only), `sleep_start`, `sleep_end` (local). Written only by the `recovery` function. A missing night means the watch wasn't worn or the Shortcut hasn't run; never fill it in. Not shown in the app and never part of a score. Compare with his own last 28 days, not single nights.
 
 **Scores** are worked out in the app (`score.js`), not stored. Workout: 60% time done in the planned sport on the planned day, 40% heart rate (minus 10% per beat the average is over the cap). The cap is read from `targets`, so keep its wording: `HR under 145`, `HR 140-155`, and for a brick `Ride HR ..., run HR ...`. Intervals, tests, swims and anything `hard` score on time alone. Week = workouts weighted by planned minutes; overall = average of finished weeks. Unplanned workouts show as extras and don't count.
 Until something from COROS has synced, a day without a record is "No data" and its week isn't scored. Move or change a workout before its day, not after, so scores stay honest.

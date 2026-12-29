@@ -232,6 +232,14 @@ div.focus, .focus summary { display: flex; justify-content: space-between; align
 .login button { padding: 13px; border-radius: 26px; background: #fff; color: var(--bg); font-weight: 700; }
 .err { color: #ffd0dd; font-size: 15px; min-height: 1.3em; margin: 0; }
 
+/* the recovery Shortcut's key */
+#keys { width: min(100% - 40px, 360px); border: 0; border-radius: 22px; padding: 20px; background: var(--panel); color: var(--text); }
+#keys::backdrop { background: #060b26b3; }
+#keys h2 { margin: 0 0 6px; font-size: 20px; line-height: 1.2; }
+#keys p { margin: 0 0 14px; color: var(--soft); }
+#keys button { display: block; width: 100%; height: 46px; margin-top: 10px; border-radius: 23px; background: #fff; color: var(--bg); font-weight: 700; }
+#keys .plain { background: var(--panel2); color: var(--text); }
+
 /* pull to refresh: the page slides down (--pull) and the ridge draws itself in the gap (--drawn) */
 .wrap { transform: translateY(var(--pull, 0px)); }
 #sky { transform-origin: 50% 0; }

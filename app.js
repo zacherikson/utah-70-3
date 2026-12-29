@@ -1,6 +1,7 @@
 import { initTabbarHighlight } from './tabbar.js';
 import { isSignedIn, signIn, signOut, rest, SignedOut } from './api.js';
 import { ICONS } from './icons.js';
+import { SUPABASE_URL } from './config.js';
 import { paintSky } from './sky.js';
 import { compare, weekResult } from './score.js';
 
@@ -147,7 +148,7 @@ async function sync(manual = false) {
         return data?.focus ?? [];
       }),
       // Completed workouts, same rule.
-      rest('activities?select=date,sport,type,source,moving_sec,avg_hr&is_duplicate=is.false&order=start_local.asc').catch((e) => {
+      rest(ACTIVITIES).catch((e) => {
         if (e instanceof SignedOut) throw e;
         return data?.activities ?? [];
       }),
@@ -161,6 +162,32 @@ async function sync(manual = false) {
   } finally {
     syncing = false; render();
   }
+}
+
+// Asks the database to fetch new workouts from Intervals.icu now (otherwise it does so hourly) and waits until it has.
+const pause = (ms) => new Promise((res) => setTimeout(res, ms));
+const ACTIVITIES = 'activities?select=date,sport,type,source,moving_sec,avg_hr&is_duplicate=is.false&order=start_local.asc';
+let fetching = null;
+function fetchNew() {
+  if (!isSignedIn() || !navigator.onLine) return Promise.resolve(false);
+  fetching ??= (async () => {
+    const id = await rest('rpc/sync_now', { method: 'POST', body: '{}' });
+    for (let i = 0; i < 14; i++) {
+      await pause(700);
+      if (await rest('rpc/sync_done', { method: 'POST', body: JSON.stringify({ p_id: id }) })) return true;
+    }
+    return false;
+  })().catch(() => false).finally(() => { fetching = null; });
+  return fetching;
+}
+// On opening: the page shows at once, and changes later only if a workout did.
+async function freshen() {
+  if (!(await fetchNew()) || !data) return;
+  const activities = await rest(ACTIVITIES).catch(() => null);
+  if (!activities || !data || JSON.stringify(activities) === JSON.stringify(data.activities)) return;
+  data = { ...data, activities };
+  localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+  if (!document.activeElement?.matches('textarea')) render(); // don't close the keyboard on a note
 }
 
 async function patchWorkout(id, patch) {
@@ -561,7 +588,7 @@ $app.addEventListener('submit', async (e) => {
     await signIn(f.get('email').trim(), f.get('password'));
     view = 'day'; focus = today();
     $app.innerHTML = '';
-    render(); sync();
+    render(); sync(); freshen();
   } catch (err) {
     document.getElementById('login-err').textContent = navigator.onLine ? err.message : 'You are offline.';
   } finally {
@@ -583,7 +610,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   if (lastDay !== today()) { if (view === 'day' && focus === lastDay) focus = today(); lastDay = today(); }
   render();
-  sync();
+  sync(); freshen();
 });
 
 // Touch gestures: horizontal swipe = previous/next day, week or month;
@@ -608,7 +635,10 @@ async function refresh() {
   document.body.classList.add('settle');
   $ptr.classList.add('busy');
   setPull(PTR_HOLD);
-  await Promise.all([sync(true), new Promise((res) => setTimeout(res, 900))]); // long enough to read as a refresh
+  // Usually 2 to 4 seconds. If it takes longer, let go of the page and add the workouts when they come.
+  const late = await Promise.race([fetchNew().then(() => false), pause(7000).then(() => true)]);
+  await Promise.all([sync(true), pause(late ? 0 : 300)]);
+  if (late) freshen();
   $app.getBoundingClientRect(); // start the slide back from the re-rendered page
   setPull(0);
   $ptr.classList.remove('busy');
@@ -782,7 +812,7 @@ $app.addEventListener('touchcancel', () => endGesture(true));
 window.addEventListener('online', () => { render(); sync(); });
 window.addEventListener('offline', () => { syncError = 'Offline'; render(); });
 
-// Hidden actions on the page title: tap 3 times to sign out, 5 times for viewport diagnostics.
+// Hidden actions on the page title: tap 3 times to sign out, 4 times for the recovery Shortcut's key, 5 times for viewport diagnostics.
 // The count ends after a short pause, so the sign-out dialog doesn't cut off a 5-tap.
 const TAP_PAUSE = 450;
 let titleTaps = 0, titleTimer;
@@ -794,7 +824,32 @@ function titleTap() {
     const n = titleTaps;
     titleTaps = 0;
     if (n === 3) confirmSignOut();
+    if (n === 4 && isSignedIn()) showShortcutKey();
   }, TAP_PAUSE);
+}
+
+// What the iPhone Shortcut needs to send recovery data (supabase/functions/recovery). The key is shown only here, once.
+function showShortcutKey() {
+  document.getElementById('keys')?.remove();
+  const box = Object.assign(document.createElement('dialog'), { id: 'keys', innerHTML: `<h2>Recovery Shortcut</h2>
+    <p>Paste these two into the Shortcut. Making a new key turns off the old one.</p>
+    <button data-k="url">Copy address</button><button data-k="key">Make a new key</button><button data-k="close" class="plain">Close</button>` });
+  let key = null;
+  box.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const copy = (text) => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = "Couldn't copy. Try again"; });
+    if (b.dataset.k === 'close') { box.close(); return; }
+    if (b.dataset.k === 'url') { copy(`${SUPABASE_URL}/functions/v1/recovery`); return; }
+    if (key) { copy(key); return; } // a second tap, because iOS only copies straight from one
+    b.disabled = true;
+    key = await rest('rpc/new_recovery_key', { method: 'POST', body: '{}' }).catch(() => null);
+    b.disabled = false;
+    b.textContent = key ? 'Copy key' : "Couldn't make a key. Try again";
+  });
+  box.addEventListener('close', () => box.remove());
+  document.body.append(box);
+  box.showModal();
 }
 
 async function confirmSignOut() {
@@ -845,5 +900,5 @@ addEventListener('resize', checkViewport);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 
 render();
-sync();
+sync(); freshen();
 setInterval(() => { if (document.visibilityState === 'visible') paintSky($sky); }, 60e3); // the sky moves on while the app stays open
